@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, CircleAlert, Clock3, CloudUpload, ImageOff, ParkingSquare,
-  ScanLine, Square } from 'lucide-react';
+import { ArrowRight, Camera, CircleAlert, Clock3, CloudUpload, ImageOff, ParkingSquare,
+  ScanLine, Square, VideoOff } from 'lucide-react';
 import { MetricCard, PageIntro, Panel } from '../components/UI';
 import { SAMPLES, loadSample, type SampleImage } from '../data/samples';
+import { useWebcam } from '../hooks/useWebcam';
 import { api, ApiError } from '../services/api';
 import type { Prediction } from '../types/api';
 
@@ -11,6 +12,8 @@ export function ImagePage() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [activeSample, setActiveSample] = useState<SampleImage | null>(null);
+  const [mode, setMode] = useState<'upload' | 'webcam'>('upload');
+  const webcam = useWebcam();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ prediction: Prediction; annotatedUrl: string } | null>(null);
@@ -61,6 +64,20 @@ export function ImagePage() {
     await analyze(sampleFile);
   };
 
+  // Back to upload turns the camera off; capturing goes through the same selectFile + analyze path.
+  const chooseMode = (next: 'upload' | 'webcam') => {
+    if (next === 'upload') webcam.stop();
+    setMode(next);
+  };
+
+  const captureAndAnalyze = async () => {
+    if (loading) return;
+    const photo = await webcam.capture();
+    if (!photo) return;
+    selectFile(photo);
+    await analyze(photo);
+  };
+
   const counts = result?.prediction.counts;
   const detections = result?.prediction.detections ?? [];
 
@@ -102,20 +119,47 @@ export function ImagePage() {
         </Panel>
       </div>
       <div className="image-side">
-        <Panel title="Upload image" eyebrow="IMAGE SOURCE">
-          <div className={`drop-zone ${dragging ? 'dragging' : ''}`} role="button" tabIndex={0}
-            onClick={() => fileInput.current?.click()} onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') fileInput.current?.click();
-            }} onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
-            onDragLeave={() => setDragging(false)} onDrop={(event) => {
-              event.preventDefault(); setDragging(false); selectFile(event.dataTransfer.files[0]);
-            }}>
-            <span className="drop-icon"><CloudUpload size={25} /></span>
-            <strong>{file?.name ?? 'Drop a JPG or PNG here'}</strong>
-            <span>{file ? `${(file.size / 1048576).toFixed(1)} MB · Click to change` : 'or click to browse your files'}</span>
-            <input ref={fileInput} type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" aria-label="Choose image file"
-              onChange={(event) => selectFile(event.target.files?.[0])} hidden />
+        <Panel title="Image source" eyebrow="UPLOAD OR WEBCAM">
+          <div className="source-tabs" role="group" aria-label="Image source">
+            <button type="button" className={mode === 'upload' ? 'active' : ''} aria-pressed={mode === 'upload'}
+              onClick={() => chooseMode('upload')}><CloudUpload size={14} /> Upload</button>
+            <button type="button" className={mode === 'webcam' ? 'active' : ''} aria-pressed={mode === 'webcam'}
+              onClick={() => chooseMode('webcam')}><Camera size={14} /> Webcam</button>
           </div>
+          {mode === 'upload' ? (
+            <div className={`drop-zone ${dragging ? 'dragging' : ''}`} role="button" tabIndex={0}
+              onClick={() => fileInput.current?.click()} onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') fileInput.current?.click();
+              }} onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
+              onDragLeave={() => setDragging(false)} onDrop={(event) => {
+                event.preventDefault(); setDragging(false); selectFile(event.dataTransfer.files[0]);
+              }}>
+              <span className="drop-icon"><CloudUpload size={25} /></span>
+              <strong>{file?.name ?? 'Drop a JPG or PNG here'}</strong>
+              <span>{file ? `${(file.size / 1048576).toFixed(1)} MB · Click to change` : 'or click to browse your files'}</span>
+              <input ref={fileInput} type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" aria-label="Choose image file"
+                onChange={(event) => selectFile(event.target.files?.[0])} hidden />
+            </div>
+          ) : (
+            <div className="webcam-box">
+              <div className="webcam-stage">
+                <video ref={webcam.videoRef} muted playsInline aria-label="Webcam preview"
+                  className={webcam.status === 'live' ? '' : 'hidden-video'} />
+                {webcam.status !== 'live' && <div className="webcam-placeholder">
+                  <VideoOff size={26} />
+                  <span>{webcam.status === 'starting' ? 'Waiting for camera permission…' : 'The camera is off'}</span>
+                </div>}
+              </div>
+              {webcam.status === 'live' ? <div className="webcam-actions">
+                <button type="button" className="button button-primary" disabled={loading}
+                  onClick={() => void captureAndAnalyze()}><Camera size={16} /> Capture &amp; analyze</button>
+                <button type="button" className="button" onClick={webcam.stop}>Stop camera</button>
+              </div> : <button type="button" className="button button-primary button-wide"
+                disabled={webcam.status === 'starting'} onClick={() => void webcam.start()}>
+                <Camera size={16} /> {webcam.status === 'starting' ? 'Starting…' : 'Start camera'}</button>}
+              {webcam.error && <p className="inline-error"><CircleAlert size={17} />{webcam.error}</p>}
+            </div>
+          )}
           <button className="button button-primary button-wide" disabled={!file || loading} onClick={() => void analyze()}>
             {loading ? 'Analyzing…' : 'Analyze image'} <ArrowRight size={18} />
           </button>
