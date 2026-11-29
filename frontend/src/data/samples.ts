@@ -26,6 +26,9 @@ export const SAMPLES: SampleImage[] = [
 export async function loadSample(sample: SampleImage, fetcher: typeof fetch = fetch): Promise<File> {
   const response = await fetcher(`/samples/${sample.file}`);
   if (!response.ok) throw new Error(`Example image unavailable (${response.status}).`);
-  const blob = await response.blob();
-  return new File([blob], sample.file, { type: blob.type || 'image/jpeg' });
+  // Read raw bytes rather than a Blob: a File built from another realm's Blob is stringified
+  // ("[object Blob]") by some DOM implementations, which broke the tests on Node 22 in CI.
+  const bytes = await response.arrayBuffer();
+  const type = (response.headers.get('content-type') ?? '').split(';')[0].trim();
+  return new File([bytes], sample.file, { type: type.startsWith('image/') ? type : 'image/jpeg' });
 }

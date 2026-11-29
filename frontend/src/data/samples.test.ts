@@ -43,6 +43,25 @@ describe('loadSample', () => {
     expect(file.size).toBe(3);
   });
 
+  it('does not depend on Response.blob() returning a Blob this DOM understands', async () => {
+    // CI (Node 22) returns a Blob from another realm that File() turns into "[object Blob]".
+    const foreignBlob = { size: 3, type: 'image/jpeg' };
+    const fetcher = vi.fn().mockResolvedValue({
+      ok: true, status: 200, headers: new Headers({ 'content-type': 'image/jpeg' }),
+      blob: async () => foreignBlob, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+    });
+    const file = await loadSample(SAMPLES[1], fetcher);
+    expect(file.size).toBe(3);
+    expect(file.type).toBe('image/jpeg');
+  });
+
+  it('falls back to image/jpeg when the server sends no usable content type', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(new Uint8Array([1]), {
+      status: 200, headers: { 'content-type': 'text/html; charset=utf-8' },
+    }));
+    expect((await loadSample(SAMPLES[2], fetcher)).type).toBe('image/jpeg');
+  });
+
   it('rejects with a readable message when the image is missing', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response('', { status: 404 }));
     await expect(loadSample(SAMPLES[0], fetcher)).rejects.toThrow('Example image unavailable (404).');
