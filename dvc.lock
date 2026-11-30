@@ -10,8 +10,17 @@ stages:
       nfiles: 24835
     - path: src/data/prepare_split.py
       hash: md5
-      md5: a3ba94e66443f906d98183513e1b9820
-      size: 1912
+      md5: 2065ef7c51c1963513e96cd9bd0503fb
+      size: 1909
+    - path: src/data/split_params.py
+      hash: md5
+      md5: 07274d21a4a47548da364878e41ef245
+      size: 4335
+    params:
+      params.yaml:
+        prepare_split.seed: 42
+        prepare_split.train_end: 0.7
+        prepare_split.valid_end: 0.9
     outs:
     - path: data/processed/split_manifest.csv
       hash: md5

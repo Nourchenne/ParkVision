@@ -4,6 +4,11 @@ stages:
     deps:
     - data/raw
     - src/data/prepare_split.py
+    - src/data/split_params.py
+    params:
+    - prepare_split.seed
+    - prepare_split.train_end
+    - prepare_split.valid_end
     outs:
     - data/processed/split_manifest.csv
   prepare_yolo:

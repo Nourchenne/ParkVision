@@ -171,4 +171,13 @@ python src/models/train.py --config configs/train_b.yaml --check
 
 Le jeton DagsHub reste personnel : il est écrit dans `.dvc/config.local`, qui n'est pas suivi par Git.
 
+### Paramètres du pipeline (`params.yaml`)
+
+La graine du mélange des journées et les proportions du découpage sont dans `params.yaml` (section
+`prepare_split`) et déclarées dans `dvc.yaml`. DVC les surveille : modifier une valeur puis lancer
+`dvc repro` relance `prepare_split`, et ensuite `prepare_yolo` puisque le manifeste change.
+`dvc status` montre quel paramètre a changé. Les valeurs par défaut (graine 42, coupures à 0,70 et
+0,90) sont celles du découpage publié : ne les changez pas si vous voulez retrouver les mêmes
+résultats et le même lot de test de 1 029 images.
+
 Suivi des expériences : https://dagshub.com/Nourchenne/ParkVision.mlflow (runs `A_yolov8n_baseline`, `B_yolov8s_baseline`, `C_yolo26n`).

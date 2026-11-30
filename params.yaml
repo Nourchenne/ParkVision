@@ -1,0 +1,15 @@
+# Paramètres du pipeline DVC. Les clés listées sous `params:` dans dvc.yaml sont surveillées :
+# modifier une valeur ici puis lancer `dvc repro` relance l'étape concernée.
+#
+# Les valeurs par défaut sont celles qui étaient écrites en dur dans src/data/prepare_split.py,
+# pour que le manifeste existant (data/processed/split_manifest.csv) reste reproductible à
+# l'identique.
+
+prepare_split:
+  # Graine du mélange des journées (random.Random(seed).shuffle).
+  seed: 42
+  # Positions cumulées dans la liste des journées mélangées :
+  #   train = de 0 à train_end, valid = de train_end à valid_end, test = le reste.
+  # 0.70 puis 0.90 donnent donc 70 % / 20 % / 10 % des journées.
+  train_end: 0.70
+  valid_end: 0.90
