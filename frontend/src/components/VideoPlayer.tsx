@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Film, ScanLine } from 'lucide-react';
 import { api } from '../services/api';
+import { markPlayback } from '../services/latency';
 import type { FrameResult, VideoSession } from '../types/api';
 
 type YouTubePlayer = { getCurrentTime: () => number; getPlayerState: () => number; destroy: () => void };
@@ -67,6 +68,7 @@ export function VideoPlayer({ session, frames }: { session: VideoSession | null;
       while (pendingPlayback.current) {
         const update = pendingPlayback.current;
         pendingPlayback.current = null;
+        if (update.playing) markPlayback(update.time);
         try { await api.playback(update.id, update.time, update.playing, update.ended); }
         catch { setOverlayLabel('Playback synchronization unavailable · retrying'); }
       }

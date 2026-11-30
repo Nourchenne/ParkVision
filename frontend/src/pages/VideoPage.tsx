@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react';
-import { ArrowRight, CircleAlert, Clock3, CloudUpload, Link2, Pause, Play, RotateCcw,
+import { ArrowRight, CircleAlert, CloudUpload, Link2, Pause, Play, RotateCcw,
   ScanLine, Square, Video } from 'lucide-react';
 import { useApp } from '../App';
 import { VideoPlayer } from '../components/VideoPlayer';
-import { InfoRow, MetricCard, PageIntro, Panel, StatusPill } from '../components/UI';
+import { InfoRow, LatencyCard, MetricCard, PageIntro, Panel, StatusPill } from '../components/UI';
 import { api } from '../services/api';
+import { formatMs } from '../services/latency';
 
 export function VideoPage() {
-  const { session, sessionId, frames, connection, busy, start, stop, reset, reconnect } = useApp();
+  const { session, sessionId, frames, connection, busy, frameDelay, start, stop, reset, reconnect } = useApp();
   const [mode, setMode] = useState<'upload' | 'youtube'>('upload');
   const [file, setFile] = useState<File | null>(null);
   const [url, setUrl] = useState('');
@@ -40,8 +41,10 @@ export function VideoPage() {
             <MetricCard label="Empty spaces" value={latest?.counts.empty ?? '—'} detail="Latest frame" tone="green" icon={<Square size={19} />} />
             <MetricCard label="Occupied spaces" value={latest?.counts.occupied ?? '—'} detail="Latest frame" tone="red" icon={<Video size={19} />} />
             <MetricCard label="Total detected" value={latest?.counts.total ?? '—'} detail="Latest frame" tone="amber" icon={<ScanLine size={19} />} />
-            <MetricCard label="Inference latency" value={latest ? `${latest.inference_time_ms.toFixed(1)} ms` : '—'}
-              detail="Latest frame" icon={<Clock3 size={19} />} />
+            <LatencyCard server={formatMs(latest?.analysis_time_ms)} serverNote="Analysis on the API: decode, inference, annotation"
+              client={formatMs(frameDelay)} clientNote="Browser delay: player reaches the frame, result arrives"
+              footnote={latest ? `Latest frame · model inference ${formatMs(latest.inference_time_ms)}${frameDelay === null ? ' · client delay unavailable for this frame' : ''}`
+                : 'Play the video to measure both.'} />
           </div>
         </Panel>
         <div className="two-column video-lower">
