@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { ArrowUpRight, Clock3 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -27,6 +27,19 @@ export function MetricCard({ label, value, detail, tone = 'neutral', icon }: {
     <div className="metric-top"><span>{label}</span><span className="metric-icon">{icon}</span></div>
     <strong>{value}</strong><small>{detail ?? '\u00a0'}</small>
   </article>;
+}
+
+/** Confidence as text plus an animated bar whose width follows the value (0 to 1). */
+export function ConfidenceBar({ value, kind }: { value: number; kind: 'empty' | 'occupied' }) {
+  const percent = Math.min(100, Math.max(0, value * 100));
+  const label = percent.toFixed(1);
+  return <div className="conf-cell">
+    <span className="conf-value">{label}%</span>
+    <span className="conf-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Number(label)}
+      aria-label={`${kind} confidence ${label}%`}>
+      <span className={`conf-fill conf-${kind}`} style={{ '--conf': `${Number(label)}%` } as CSSProperties} />
+    </span>
+  </div>;
 }
 
 export function LatencyCard({ server, serverNote, client, clientNote, footnote }: {
