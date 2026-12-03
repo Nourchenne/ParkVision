@@ -10,6 +10,13 @@ Registry packaging, policy-based champion selection, and rollback are covered
 in [the Phase 2 workflow](docs/mlops_phase2.md). Automatic promotion is disabled
 by default and requires explicit policy values and a shared writer lock.
 
+## Architecture
+
+![Architecture de ParkVision](docs/architecture.png)
+
+Le détail de chaque composant et des flux est dans [docs/architecture.md](docs/architecture.md) ; le schéma
+se régénère depuis le texte Mermaid [docs/architecture.mmd](docs/architecture.mmd).
+
 ## Model serving and video MVP — Phase 3
 
 Local, read-only serving of the registered `champion` with a verified persistent
