@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Camera, CircleAlert, Clock3, CloudUpload, ImageOff, ParkingSquare,
+import { ArrowRight, Camera, CircleAlert, CloudUpload, ImageOff, ParkingSquare,
   ScanLine, Square, VideoOff } from 'lucide-react';
-import { MetricCard, PageIntro, Panel } from '../components/UI';
+import { LatencyCard, MetricCard, PageIntro, Panel } from '../components/UI';
 import { SAMPLES, loadSample, type SampleImage } from '../data/samples';
 import { useWebcam } from '../hooks/useWebcam';
 import { api, ApiError } from '../services/api';
+import { formatMs, timed } from '../services/latency';
 import type { Prediction } from '../types/api';
 
 export function ImagePage() {
@@ -16,7 +17,7 @@ export function ImagePage() {
   const webcam = useWebcam();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ prediction: Prediction; annotatedUrl: string } | null>(null);
+  const [result, setResult] = useState<{ prediction: Prediction; annotatedUrl: string; clientMs: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => {
@@ -39,9 +40,12 @@ export function ImagePage() {
     setLoading(true);
     setError(null);
     try {
-      const [prediction, annotatedUrl] = await Promise.all([api.predict(target), api.predictVisualize(target)]);
+      // Time the /predict call itself (the visualization runs in parallel): this is the client-side
+      // counterpart of the inference_time_ms that the server reports for the same request.
+      const [{ value: prediction, ms: clientMs }, annotatedUrl] = await Promise.all([
+        timed(() => api.predict(target)), api.predictVisualize(target)]);
       if (result) URL.revokeObjectURL(result.annotatedUrl);
-      setResult({ prediction, annotatedUrl });
+      setResult({ prediction, annotatedUrl, clientMs });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Image analysis failed.');
     } finally {
@@ -97,8 +101,10 @@ export function ImagePage() {
             <MetricCard label="Empty spaces" value={counts?.empty ?? '—'} detail={activeSample ? `Annotated: ${activeSample.expected.empty}` : 'This image'} tone="green" icon={<ParkingSquare size={19} />} />
             <MetricCard label="Occupied spaces" value={counts?.occupied ?? '—'} detail={activeSample ? `Annotated: ${activeSample.expected.occupied}` : 'This image'} tone="red" icon={<Square size={19} />} />
             <MetricCard label="Total detected" value={counts?.total ?? '—'} detail="Empty + occupied" tone="amber" icon={<ScanLine size={19} />} />
-            <MetricCard label="Inference latency" value={result ? `${result.prediction.inference_time_ms.toFixed(1)} ms` : '—'}
-              detail="This image" icon={<Clock3 size={19} />} />
+            <LatencyCard server={formatMs(result?.prediction.inference_time_ms)} serverNote="Model inference, measured by the API"
+              client={formatMs(result?.clientMs)} clientNote="Browser round trip: upload, server work and response"
+              footnote={result ? `Outside the model (network and serialization): ${formatMs(Math.max(0, result.clientMs - result.prediction.inference_time_ms))}`
+                : 'Run an analysis to measure both.'} />
           </div>
         </Panel>
         <Panel title="Annotated result" eyebrow="DETECTION OUTPUT">

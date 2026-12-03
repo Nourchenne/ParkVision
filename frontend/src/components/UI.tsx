@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Clock3 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export function StatusPill({ state, label }: { state: 'good' | 'bad' | 'wait' | 'neutral'; label: string }) {
@@ -26,6 +26,19 @@ export function MetricCard({ label, value, detail, tone = 'neutral', icon }: {
   return <article className={`metric-card metric-${tone}`}>
     <div className="metric-top"><span>{label}</span><span className="metric-icon">{icon}</span></div>
     <strong>{value}</strong><small>{detail ?? '\u00a0'}</small>
+  </article>;
+}
+
+export function LatencyCard({ server, serverNote, client, clientNote, footnote }: {
+  server: string; serverNote: string; client: string; clientNote: string; footnote?: string;
+}) {
+  return <article className="metric-card latency-card" aria-label="Latency, server and client">
+    <div className="metric-top"><span>Latency</span><span className="metric-icon"><Clock3 size={19} /></span></div>
+    <div className="latency-pair">
+      <div><span className="latency-who">Server</span><strong>{server}</strong><small>{serverNote}</small></div>
+      <div><span className="latency-who">Client</span><strong>{client}</strong><small>{clientNote}</small></div>
+    </div>
+    {footnote && <p className="latency-foot">{footnote}</p>}
   </article>;
 }
 

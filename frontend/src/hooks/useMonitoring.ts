@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { allFrames, api, ApiError } from '../services/api';
+import { frameDelayMs, resetPlaybackMarks } from '../services/latency';
 import type { FrameResult, ModelInfo, VideoSession } from '../types/api';
 
 const STORAGE_KEY = 'parkvision.video.session';
@@ -30,13 +31,26 @@ export function useMonitoring() {
   const requestToken = useRef(0);
   const busyRef = useRef(false);
   const sessionRef = useRef<VideoSession | null>(null);
+  const lastFrameTs = useRef<number | null>(null);
+  const [frameDelay, setFrameDelay] = useState<number | null>(null);
 
   const apply = useCallback((value: VideoSession) => {
     if (sessionRef.current?.id === value.id && sessionRef.current.revision > value.revision) return;
     sessionRef.current = value;
     setSession(value);
     if (value.error) setError(value.error.message);
+    const timestamp = value.latest?.timestamp_seconds ?? null;
+    if (timestamp !== null && timestamp !== lastFrameTs.current) {
+      lastFrameTs.current = timestamp; // a new analyzed frame reached the browser
+      setFrameDelay(frameDelayMs(timestamp));
+    }
   }, []);
+
+  const forgetFrameTiming = () => {
+    lastFrameTs.current = null;
+    setFrameDelay(null);
+    resetPlaybackMarks();
+  };
 
   useEffect(() => {
     let active = true;
@@ -156,6 +170,7 @@ export function useMonitoring() {
 
   const adopt = (value: VideoSession) => {
     sessionRef.current = null;
+    forgetFrameTiming();
     setFrames([]);
     setError(null);
     apply(value);
@@ -195,6 +210,7 @@ export function useMonitoring() {
     ++requestToken.current;
     setError(null);
     sessionRef.current = null;
+    forgetFrameTiming();
     setSession(null);
     setFrames([]);
     saveSession(trimmed);
@@ -223,6 +239,7 @@ export function useMonitoring() {
     }
     saveSession(null);
     sessionRef.current = null;
+    forgetFrameTiming();
     setSessionId(null);
     setSession(null);
     setFrames([]);
@@ -231,6 +248,6 @@ export function useMonitoring() {
     busyRef.current = false;
   };
 
-  return { session, sessionId, frames, connection, busy, error, health, ready, model,
+  return { session, sessionId, frames, connection, busy, error, health, ready, model, frameDelay,
     start, reconnect, stop, reset, clearError: () => setError(null) };
 }
