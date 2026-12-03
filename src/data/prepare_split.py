@@ -1,12 +1,13 @@
 import csv
-import random
 from datetime import date
 from pathlib import Path
+
+from split_params import assign_days, load_split_params
 
 ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "data" / "raw"
 MANIFEST = ROOT / "data" / "processed" / "split_manifest.csv"
-SEED = 42
+PARAMS = load_split_params()  # graine et proportions : params.yaml, section prepare_split
 
 # Recenser les images annotées et conserver leur chemin d'origine.
 images = []
@@ -29,17 +30,9 @@ for original_split in ("train", "valid", "test"):
 if not images:
     raise ValueError("Aucune image annotée trouvée dans data/raw.")
 
-# Mélanger les journées une seule fois, avec une graine fixe.
+# Mélanger les journées une seule fois, avec la graine de params.yaml.
 days = sorted({day for _, day in images})
-random.Random(SEED).shuffle(days)
-end_train = round(0.70 * len(days))
-end_valid = round(0.90 * len(days))
-
-groups = {
-    "train": days[:end_train],
-    "valid": days[end_train:end_valid],
-    "test": days[end_valid:],
-}
+groups = assign_days(days, PARAMS["seed"], PARAMS["train_end"], PARAMS["valid_end"])
 split_by_day = {
     day: split for split, group in groups.items() for day in group
 }
