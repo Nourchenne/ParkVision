@@ -10,6 +10,10 @@ Registry packaging, policy-based champion selection, and rollback are covered
 in [the Phase 2 workflow](docs/mlops_phase2.md). Automatic promotion is disabled
 by default and requires explicit policy values and a shared writer lock.
 
+The MLOps requirements that this project deliberately does not cover (continuous deployment, automatic
+retraining, dev/staging/prod environments, Prometheus and Grafana, formal drift detection, cross-validation)
+are listed with what replaces each of them in [docs/limites_mlops.md](docs/limites_mlops.md).
+
 ## Architecture
 
 ![Architecture de ParkVision](docs/architecture.png)
