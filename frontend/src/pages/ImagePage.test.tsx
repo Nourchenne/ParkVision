@@ -78,3 +78,77 @@ describe('ImagePage', () => {
     await waitFor(() => expect(screen.getByText('Image analysis failed.')).toBeTruthy());
   });
 });
+
+describe('ImagePage example gallery', () => {
+  const sampleBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  const stubSampleFetch = () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(
+      new Response(sampleBytes, { status: 200, headers: { 'content-type': 'image/jpeg' } })));
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+
+  it('lists the eight examples with their annotated counts and no placeholder hint', () => {
+    render(<ImagePage />);
+    expect(screen.getAllByRole('button', { name: /^Analyze example:/ })).toHaveLength(8);
+    expect(screen.getByText('7 empty · 93 occupied')).toBeTruthy();
+    expect(screen.getByText('100 empty · 0 occupied')).toBeTruthy();
+    expect(screen.queryByText(/can reuse this same upload flow/)).toBeNull();
+  });
+
+  it('one click analyzes the example without the file picker and shows the annotated counts', async () => {
+    const fetchMock = stubSampleFetch();
+    const predict = vi.spyOn(api, 'predict').mockResolvedValue(prediction);
+    const visualize = vi.spyOn(api, 'predictVisualize').mockResolvedValue('blob:annotated');
+    render(<ImagePage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze example: Almost full, bright sun' }));
+    await waitFor(() => expect(screen.getByText('93')).toBeTruthy());
+    expect(fetchMock).toHaveBeenCalledWith('/samples/sample-2.jpg');
+    const sent = predict.mock.calls[0][0];
+    expect(sent).toBeInstanceOf(File);
+    expect(sent.name).toBe('sample-2.jpg');
+    expect(sent.type).toBe('image/jpeg');
+    expect(new Uint8Array(await sent.arrayBuffer())).toEqual(sampleBytes);
+    expect(visualize).toHaveBeenCalledWith(sent);
+    expect(screen.getByText('Annotated: 7')).toBeTruthy();
+    expect(screen.getByText('Annotated: 93')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Analyze example: Almost full, bright sun' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByAltText('Selected parking lot')).toBeTruthy();
+  });
+
+  it('gives the same prediction call as dropping the same image by hand', async () => {
+    stubSampleFetch();
+    const predict = vi.spyOn(api, 'predict').mockResolvedValue(prediction);
+    vi.spyOn(api, 'predictVisualize').mockResolvedValue('blob:annotated');
+    render(<ImagePage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze example: Dusk, lamps on' }));
+    await waitFor(() => expect(predict).toHaveBeenCalledTimes(1));
+    const fromGallery = predict.mock.calls[0][0];
+    chooseFile(new File([sampleBytes], 'sample-8.jpg', { type: 'image/jpeg' }));
+    fireEvent.click(screen.getByRole('button', { name: /Analyze image/ }));
+    await waitFor(() => expect(predict).toHaveBeenCalledTimes(2));
+    const manual = predict.mock.calls[1][0];
+    expect([manual.name, manual.type, manual.size]).toEqual([fromGallery.name, fromGallery.type, fromGallery.size]);
+  });
+
+  it('shows an inline error and does not analyze when the example cannot be loaded', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('missing', { status: 404 })));
+    const predict = vi.spyOn(api, 'predict').mockResolvedValue(prediction);
+    render(<ImagePage />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze example: Dusk/ }));
+    await waitFor(() => expect(screen.getByText('Example image unavailable (404).')).toBeTruthy());
+    expect(predict).not.toHaveBeenCalled();
+  });
+
+  it('forgets the example when a file is chosen manually', async () => {
+    stubSampleFetch();
+    vi.spyOn(api, 'predict').mockResolvedValue(prediction);
+    vi.spyOn(api, 'predictVisualize').mockResolvedValue('blob:annotated');
+    render(<ImagePage />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze example: Dusk/ }));
+    await waitFor(() => expect(screen.getByText('Annotated: 12')).toBeTruthy());
+    chooseFile(photo());
+    expect(screen.queryByText('Annotated: 12')).toBeNull();
+    expect(screen.getByRole('button', { name: /Analyze example: Dusk/ }).getAttribute('aria-pressed')).toBe('false');
+  });
+});

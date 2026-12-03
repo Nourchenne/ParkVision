@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CircleAlert, Clock3, CloudUpload, ImageOff, ParkingSquare,
   ScanLine, Square } from 'lucide-react';
 import { MetricCard, PageIntro, Panel } from '../components/UI';
+import { SAMPLES, loadSample, type SampleImage } from '../data/samples';
 import { api, ApiError } from '../services/api';
 import type { Prediction } from '../types/api';
 
@@ -9,6 +10,7 @@ export function ImagePage() {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [activeSample, setActiveSample] = useState<SampleImage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ prediction: Prediction; annotatedUrl: string } | null>(null);
@@ -19,8 +21,9 @@ export function ImagePage() {
     if (result) URL.revokeObjectURL(result.annotatedUrl);
   }, [previewUrl, result]);
 
-  const selectFile = (value?: File) => {
+  const selectFile = (value?: File, sample: SampleImage | null = null) => {
     if (!value) return;
+    setActiveSample(sample);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     if (result) { URL.revokeObjectURL(result.annotatedUrl); setResult(null); }
     setError(null);
@@ -28,12 +31,12 @@ export function ImagePage() {
     setPreviewUrl(URL.createObjectURL(value));
   };
 
-  const analyze = async () => {
-    if (!file) return;
+  const analyze = async (target: File | null = file) => {
+    if (!target) return;
     setLoading(true);
     setError(null);
     try {
-      const [prediction, annotatedUrl] = await Promise.all([api.predict(file), api.predictVisualize(file)]);
+      const [prediction, annotatedUrl] = await Promise.all([api.predict(target), api.predictVisualize(target)]);
       if (result) URL.revokeObjectURL(result.annotatedUrl);
       setResult({ prediction, annotatedUrl });
     } catch (err) {
@@ -41,6 +44,21 @@ export function ImagePage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // One click on an example: load it like a dropped file, then run the same analysis.
+  const analyzeSample = async (sample: SampleImage) => {
+    if (loading) return;
+    setError(null);
+    let sampleFile: File;
+    try {
+      sampleFile = await loadSample(sample);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Example image unavailable.');
+      return;
+    }
+    selectFile(sampleFile, sample);
+    await analyze(sampleFile);
   };
 
   const counts = result?.prediction.counts;
@@ -59,8 +77,8 @@ export function ImagePage() {
         </Panel>
         <Panel title="Résultats" eyebrow="LIVE METRICS" tone="red">
           <div className="metric-grid">
-            <MetricCard label="Empty spaces" value={counts?.empty ?? '—'} detail="This image" tone="green" icon={<ParkingSquare size={19} />} />
-            <MetricCard label="Occupied spaces" value={counts?.occupied ?? '—'} detail="This image" tone="red" icon={<Square size={19} />} />
+            <MetricCard label="Empty spaces" value={counts?.empty ?? '—'} detail={activeSample ? `Annotated: ${activeSample.expected.empty}` : 'This image'} tone="green" icon={<ParkingSquare size={19} />} />
+            <MetricCard label="Occupied spaces" value={counts?.occupied ?? '—'} detail={activeSample ? `Annotated: ${activeSample.expected.occupied}` : 'This image'} tone="red" icon={<Square size={19} />} />
             <MetricCard label="Total detected" value={counts?.total ?? '—'} detail="Empty + occupied" tone="amber" icon={<ScanLine size={19} />} />
             <MetricCard label="Inference latency" value={result ? `${result.prediction.inference_time_ms.toFixed(1)} ms` : '—'}
               detail="This image" icon={<Clock3 size={19} />} />
@@ -101,8 +119,21 @@ export function ImagePage() {
           <button className="button button-primary button-wide" disabled={!file || loading} onClick={() => void analyze()}>
             {loading ? 'Analyzing…' : 'Analyze image'} <ArrowRight size={18} />
           </button>
-          <p className="form-hint">A gallery picker and webcam capture can reuse this same upload flow.</p>
           {error && <p className="inline-error"><CircleAlert size={17} />{error}</p>}
+        </Panel>
+        <Panel title="Example images" eyebrow="ONE-CLICK GALLERY">
+          <p className="form-hint gallery-hint">Photos from the held-out PKLot test split. Click one to analyze it; the annotated count is shown below each photo.</p>
+          <div className="sample-grid">
+            {SAMPLES.map((sample) => <button key={sample.id} type="button" disabled={loading}
+              className={`sample-card ${activeSample?.id === sample.id ? 'active' : ''}`}
+              aria-pressed={activeSample?.id === sample.id} aria-label={`Analyze example: ${sample.label}`}
+              onClick={() => void analyzeSample(sample)}>
+              <img src={`/samples/${sample.file}`} alt="" loading="lazy" />
+              <span className="sample-label">{sample.label}</span>
+              <span className="sample-meta">{sample.time}</span>
+              <span className="sample-expected">{sample.expected.empty} empty · {sample.expected.occupied} occupied</span>
+            </button>)}
+          </div>
         </Panel>
       </div>
     </div>
