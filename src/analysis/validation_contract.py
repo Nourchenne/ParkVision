@@ -1,4 +1,9 @@
-"""Validation-only selection contract; no inference and no test image reads."""
+"""Selection contract for an evaluated split: no inference and no image reads.
+
+By default it is the validation contract used to select a champion. `expected_split` lets the same
+consistency checks (protocol, manifest hash, complete coverage, thresholds) run on another split, for
+the final evaluation on the test split; the default behaviour is unchanged.
+"""
 
 import csv
 import hashlib
@@ -17,6 +22,10 @@ def sha256(path):
 
 
 def valid_basenames(manifest):
+    return split_basenames(manifest, "valid")
+
+
+def split_basenames(manifest, target="valid"):
     """CSV uses unique filenames, as emitted by the historical analysis script."""
     groups, days, paths, names = set(), {}, set(), set()
     with Path(manifest).open(encoding="utf-8-sig", newline="") as stream:
@@ -31,7 +40,7 @@ def valid_basenames(manifest):
                 raise ValueError("Duplicate image or shared day in manifest")
             paths.add(image)
             groups.add(split)
-            if split == "valid":
+            if split == target:
                 if path.name in names:
                     raise ValueError("Ambiguous validation filenames")
                 names.add(path.name)
@@ -40,10 +49,12 @@ def valid_basenames(manifest):
     return names
 
 
-def verify_contract(metadata, summary, counting_csv, manifest, protocol):
+def verify_contract(metadata, summary, counting_csv, manifest, protocol, expected_split="valid"):
+    if expected_split not in {"valid", "test"}:
+        raise ValueError("Unsupported split")
     spec = yaml.safe_load(Path(protocol).read_text(encoding="utf-8-sig"))
     required = {"split", "manifest_sha256", "images", "confidence", "nms_iou", "matching_iou", "imgsz"}
-    if not isinstance(spec, dict) or set(spec) != required or spec["split"] != "valid":
+    if not isinstance(spec, dict) or set(spec) != required or spec["split"] != expected_split:
         raise ValueError("Invalid evaluation protocol")
     for key in ("images", "imgsz"):
         if type(spec[key]) is not int or spec[key] <= 0:
@@ -53,12 +64,12 @@ def verify_contract(metadata, summary, counting_csv, manifest, protocol):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 1:
             raise ValueError("Invalid protocol " + key)
     tags = metadata.get("tags", {})
-    if tags.get("type") != "training" or tags.get("test_evaluated") != "false":
+    if tags.get("type") != "training" or (expected_split == "valid" and tags.get("test_evaluated") != "false"):
         raise ValueError("Selection requires a training run with test_evaluated=false")
     manifest_hash = sha256(manifest)
     if manifest_hash != spec["manifest_sha256"] or manifest_hash != tags.get("manifest_sha256"):
         raise ValueError("Manifest differs from fixed protocol or run")
-    names = valid_basenames(manifest)
+    names = split_basenames(manifest, expected_split)
     with Path(counting_csv).open(encoding="utf-8-sig", newline="") as stream:
         evaluated = [row["image"] for row in csv.DictReader(stream)]
     if len(names) != spec["images"] or len(evaluated) != len(names) or set(evaluated) != names:
@@ -71,7 +82,7 @@ def verify_contract(metadata, summary, counting_csv, manifest, protocol):
         if (isinstance(actual, bool) or not isinstance(actual, (int, float))
                 or not math.isfinite(actual) or not math.isclose(actual, spec[protocol_key], rel_tol=0, abs_tol=1e-12)):
             raise ValueError("Counting protocol mismatch: " + summary_key)
-    if summary.get("split", "valid") != "valid" or summary.get("validation_complete", True) is not True:
+    if summary.get("split", "valid") != expected_split or summary.get("validation_complete", True) is not True:
         raise ValueError("Partial or non-validation analysis")
     for key, actual in (("manifest_sha256", manifest_hash), ("comptage_sha256", sha256(counting_csv))):
         if key in summary and summary[key] != actual:

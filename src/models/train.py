@@ -22,6 +22,19 @@ def fingerprint(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def export_best_checkpoint(best, destination):
+    """Copie le meilleur checkpoint vers un chemin fixe (sortie declaree dans dvc.yaml) ; renvoie son SHA-256."""
+    best = Path(best)
+    if not best.is_file():
+        raise FileNotFoundError(f"Checkpoint introuvable : {best}")
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".tmp")
+    shutil.copyfile(best, temporary)
+    os.replace(temporary, destination)
+    return fingerprint(destination)
+
+
 def resolve_project_path(value):
     path = Path(value)
     return path.resolve() if path.is_absolute() else (ROOT / path).resolve()
@@ -108,6 +121,8 @@ def main():
     parser.add_argument("--smoke", action="store_true", help="1 epoque, 128 images train, 32 validation")
     parser.add_argument("--device", help="Exemple : 0 ou cpu (CPU autorise uniquement en mode smoke)")
     parser.add_argument("--tracking-dir", help="Dossier local pour SQLite et les fichiers MLflow")
+    parser.add_argument("--export-best", help="Copie best.pt vers ce chemin a la fin de l'entrainement "
+                                              "(sortie fixe de l'etape train de dvc.yaml)")
     args = parser.parse_args()
     config_path = resolve_project_path(args.config)
     config, groups, manifest, names = read_inputs(config_path)
@@ -205,6 +220,10 @@ def main():
             model.add_callback("on_fit_epoch_end", record_epoch)
             try:
                 result = model.train(**train_args)
+                if args.export_best:
+                    best = Path(model.trainer.save_dir) / "weights" / "best.pt"
+                    digest = export_best_checkpoint(best, resolve_project_path(args.export_best))
+                    print(f"Checkpoint exporte : {args.export_best} (sha256 {digest})", flush=True)
                 if result is not None:
                     mlflow.log_metrics({
                         "best_val/" + re.sub(r"[^\w/ .-]", "_", key): float(value)

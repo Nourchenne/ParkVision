@@ -1,0 +1,7 @@
+{
+  "git_commit": "d105455c79b646006cf46b257f1b044aec4a5988",
+  "analysis_code_sha256": "930bc029e7807e8db21be466f35ea3bd2c04f44eb6003aa61e17c4f5e5cc94a8",
+  "validation_image_names_sha256": "a75d64e9add34a60640a522b3f7984711a37766e2af9e45a6454ae8c89af9017",
+  "raw_dvc_sha256": "87ebcc48290ad66bac44368ce57c948a758f3ece55295e81b36813d5472bb963",
+  "ultralytics_version": "8.4.201"
+}

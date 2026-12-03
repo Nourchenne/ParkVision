@@ -13,3 +13,9 @@ prepare_split:
   # 0.70 puis 0.90 donnent donc 70 % / 20 % / 10 % des journées.
   train_end: 0.70
   valid_end: 0.90
+
+fetch_champion:
+  # Version du Model Registry exportee vers models/champion.pt (version figee, pas l'alias champion).
+  # La version 2 est le YOLOv8s de l'experience B, champion a ce jour.
+  model_name: ParkVision-Detector
+  version: 2
