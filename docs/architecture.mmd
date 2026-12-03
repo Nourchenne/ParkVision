@@ -1,0 +1,48 @@
+flowchart TB
+  classDef ui fill:#e8f1fd,stroke:#2f6fd0,color:#10284d
+  classDef app fill:#e9f7ee,stroke:#2e8b57,color:#0f3d24
+  classDef store fill:#fff6e0,stroke:#c98a00,color:#4d3500
+  classDef ml fill:#f1e9fb,stroke:#7a4cc2,color:#2d1a52
+  classDef ops fill:#fdeaea,stroke:#c0392b,color:#4d1410
+
+  GH["GitHub<br/>pull requests · squash merge"]:::ops --> CI["GitHub Actions<br/>quality · frontend<br/>docker-security (Trivy)"]:::ops
+
+  subgraph USE["1 · Utilisation : poste local, 127.0.0.1 uniquement"]
+    NAV["Navigateur<br/>upload · galerie · webcam · vidéo"]:::ui
+    FE["Frontend<br/>React 19 + TypeScript + Vite<br/>nginx :5173"]:::ui
+    API["API FastAPI :8000<br/>/predict · /predict/visualize<br/>/video/* · /health · /ready"]:::app
+    VS["Sessions vidéo<br/>OpenCV · yt-dlp"]:::app
+    MS["Moteur d'inférence<br/>MLflow PyFunc · YOLOv8s<br/>PyTorch CPU"]:::ml
+    CACHE[("Cache de modèle<br/>vérifié par SHA-256")]:::store
+    MON[("Journal de monitoring<br/>JSONL borné, opt-in")]:::store
+    REP["monitor_report.py<br/>alertes + courbe"]:::ops
+    NAV -->|HTTP| FE
+    FE -->|"REST + WebSocket"| API
+    API --> VS
+    API --> MS
+    VS -->|"images échantillonnées"| MS
+    MS --- CACHE
+    API -->|"1 ligne par prédiction"| MON
+    MON --> REP
+  end
+
+  subgraph CLOUD["2 · Stockage et suivi : DagsHub"]
+    S3[("Stockage DVC (S3)<br/>data/raw : PKLot")]:::store
+    MLF[("MLflow Tracking + Model Registry<br/>ParkVision-Detector@champion")]:::ml
+  end
+
+  subgraph PIPE["3 · Pipeline DVC · params.yaml"]
+    PREFECT["Prefect · flux parkvision-pipeline<br/>déploiement parkvision-nightly"]:::ops
+    SPLIT["prepare_split"]:::app
+    YOLO["prepare_yolo"]:::app
+    TRAIN["train<br/>externe : Colab GPU T4"]:::ml
+    EVAL["evaluate<br/>lot de test, 1 029 images"]:::ml
+    PREFECT -->|"dvc repro"| SPLIT
+    SPLIT --> YOLO --> TRAIN --> EVAL
+  end
+
+  CI -.->|"build + scan de l'image"| API
+  MLF -->|"paquet vérifié<br/>(lecture seule)"| CACHE
+  S3 -->|"dvc pull"| SPLIT
+  TRAIN -->|"run + enregistrement"| MLF
+  MLF -->|"fetch_champion.py<br/>version figée"| EVAL
