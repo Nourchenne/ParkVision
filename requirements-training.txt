@@ -6,4 +6,5 @@ PyYAML==6.0.3
 pytest==9.2.0
 onnx==1.17.0
 onnxruntime==1.19.0
+onnxslim==0.1.99
 prefect==3.8.8

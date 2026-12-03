@@ -175,8 +175,8 @@ après installation locale des dépendances, mais il sera plus lent.
 - Certaines places visibles dans PKLot ne sont pas annotées. Elles peuvent être
   considérées comme fond pendant l'entraînement. Les métriques de détection et
   le futur comptage doivent être interprétés dans ce périmètre d'annotation.
-- Le MAE de comptage, l'analyse des erreurs, la latence, ONNX et le registre sont
-  des étapes à réaliser ; ce script ne prétend pas encore les couvrir.
+- Le MAE de comptage, l'analyse des erreurs et le registre sont traités par d'autres
+  scripts ; l'export ONNX et la latence le sont dans [onnx.md](onnx.md). Ce script ne les couvre pas.
 - A/B/C utilisent la même version de données et un protocole comparable ; la
   sélection se fait sur validation et l'évaluation finale sur test.
 - La graine fixée facilite la répétition ; elle ne garantit pas des résultats
