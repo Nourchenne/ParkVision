@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Camera, CircleAlert, CloudUpload, ImageOff, ParkingSquare,
   ScanLine, Square, VideoOff } from 'lucide-react';
-import { LatencyCard, MetricCard, PageIntro, Panel } from '../components/UI';
+import { ConfidenceBar, LatencyCard, MetricCard, PageIntro, Panel } from '../components/UI';
 import { SAMPLES, loadSample, type SampleImage } from '../data/samples';
 import { useWebcam } from '../hooks/useWebcam';
 import { api, ApiError } from '../services/api';
@@ -115,9 +115,9 @@ export function ImagePage() {
         <Panel title="Detected spaces" eyebrow="DETECTIONS" tone="blue">
           {detections.length > 0 ? <table className="detections-table">
             <thead><tr><th>Class</th><th>Confidence</th><th>Box (x1, y1, x2, y2)</th></tr></thead>
-            <tbody>{detections.map((detection, index) => <tr key={index}>
+            <tbody>{detections.map((detection, index) => <tr key={`${result?.annotatedUrl}-${index}`}>
               <td><span className={`tag ${detection.class_name === 'space-empty' ? 'tag-empty' : 'tag-occupied'}`}>{detection.class_name}</span></td>
-              <td>{(detection.confidence * 100).toFixed(1)}%</td>
+              <td><ConfidenceBar value={detection.confidence} kind={detection.class_name === 'space-empty' ? 'empty' : 'occupied'} /></td>
               <td>{detection.bbox.map((value) => value.toFixed(0)).join(', ')}</td>
             </tr>)}</tbody>
           </table> : <div className="empty-panel"><ScanLine size={30} /><strong>No detections yet</strong>
