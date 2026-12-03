@@ -53,7 +53,10 @@ modèle sur le **lot de test** (1 029 images). **Prefect** lance les deux étape
 
 Chaque changement passe par une pull request sur **GitHub**, fusionnée en *squash*. **GitHub Actions**
 exécute `quality` (ruff, mypy, pytest avec couverture), `frontend` (lint, tests, build) et
-`docker-security` (construction de l'image du backend et analyse Trivy).
+`docker-security` (construction de l'image du backend et analyse Trivy). Quand ces trois jobs sont verts
+sur `main`, un quatrième, `publish-image`, publie l'image du backend dans le **GitHub Container Registry**
+(`ghcr.io`, étiquettes `latest` et `sha-<commit>`) ; une pull request ne publie jamais. L'image se récupère
+et se lance avec les commandes du [README](../README.md#docker-image-github-container-registry).
 
 ## Où se trouve chaque composant
 
@@ -66,7 +69,7 @@ exécute `quality` (ruff, mypy, pytest avec couverture), `frontend` (lint, tests
 | Pipeline DVC | `dvc.yaml`, `params.yaml`, `src/data/` | [evaluation_finale.md](evaluation_finale.md) |
 | Entraînement, transfert MLflow | `src/models/train.py`, `src/utils/transfer_run.py` | [training_workflow.md](training_workflow.md) |
 | Orchestration Prefect | `orchestration/` | [orchestration.md](orchestration.md) |
-| Intégration continue, Docker | `.github/workflows/ci.yml`, `Dockerfile.backend`, `docker-compose.yml` | [testing.md](testing.md) |
+| Intégration continue, image Docker et registry | `.github/workflows/ci.yml`, `Dockerfile.backend`, `docker-compose.yml` | [testing.md](testing.md), [README](../README.md#docker-image-github-container-registry) |
 
 ## Ce que le schéma ne montre pas
 

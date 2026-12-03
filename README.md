@@ -62,6 +62,23 @@ ultralytics the difference depends on the exported input size). The exported mod
 the comparison of the detections are in [docs/onnx.md](docs/onnx.md) and `reports/onnx/`. The API still
 serves the PyTorch champion from the registry.
 
+### Docker image (GitHub Container Registry)
+
+Every green push to `main` publishes the backend image to `ghcr.io`, tagged `latest` and with the commit
+(`sha-<7 characters>`). Pull requests never publish. To fetch and run it (the model is downloaded from the
+registry with your own DagsHub credentials in `.env`, then cached in the container):
+
+```powershell
+docker pull ghcr.io/nourchenne/parkvision-backend:latest
+docker run --rm -p 127.0.0.1:8000:8000 --env-file .env -e PARKVISION_DOCKER_BRIDGE_TRUSTED=true ghcr.io/nourchenne/parkvision-backend:latest
+```
+
+The API is then on `http://127.0.0.1:8000` (the port is bound to the loopback address only; the flag
+`PARKVISION_DOCKER_BRIDGE_TRUSTED=true` is needed because Docker rewrites the source address of the
+requests). For the whole application with the frontend, use `docker compose up --build`. If the package is
+private, sign in first with `docker login ghcr.io` and a token that can read packages; a maintainer can make
+it public in the package settings on GitHub.
+
 ## Model Registry — Phase 2
 
 The [teammate registration guide](docs/model_registry_teammate_guide.md) walks

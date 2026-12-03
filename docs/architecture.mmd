@@ -6,6 +6,7 @@ flowchart TB
   classDef ops fill:#fdeaea,stroke:#c0392b,color:#4d1410
 
   GH["GitHub<br/>pull requests · squash merge"]:::ops --> CI["GitHub Actions<br/>quality · frontend<br/>docker-security (Trivy)"]:::ops
+  CI -->|"push sur main : publication"| GHCR[("GitHub Container Registry<br/>ghcr.io/…/parkvision-backend")]:::store
 
   subgraph USE["1 · Utilisation : poste local, 127.0.0.1 uniquement"]
     NAV["Navigateur<br/>upload · galerie · webcam · vidéo"]:::ui
@@ -42,6 +43,7 @@ flowchart TB
   end
 
   CI -.->|"build + scan de l'image"| API
+  GHCR -.->|"docker pull · docker run"| API
   MLF -->|"paquet vérifié<br/>(lecture seule)"| CACHE
   S3 -->|"dvc pull"| SPLIT
   TRAIN -->|"run + enregistrement"| MLF
