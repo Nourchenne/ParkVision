@@ -188,4 +188,18 @@ La graine du mélange des journées et les proportions du découpage sont dans `
 0,90) sont celles du découpage publié : ne les changez pas si vous voulez retrouver les mêmes
 résultats et le même lot de test de 1 029 images.
 
+### Entraînement et évaluation finale dans le pipeline DVC
+
+`dvc dag` montre la chaîne `prepare_split → prepare_yolo → train → evaluate`. L'étape `train` tourne sur
+GPU hors de cette machine (Colab) : elle est déclarée mais marquée `frozen`. L'étape `evaluate` se relance en
+local (environ 2 minutes sur CPU) et produit l'évaluation finale sur le lot de test :
+
+```powershell
+python src/models/fetch_champion.py   # checkpoint du registre (version figée dans params.yaml) -> models/champion.pt
+dvc repro evaluate                    # écrit reports/evaluation_test/
+dvc metrics show
+```
+
+Résultats et explications : [docs/evaluation_finale.md](docs/evaluation_finale.md).
+
 Suivi des expériences : https://dagshub.com/Nourchenne/ParkVision.mlflow (runs `A_yolov8n_baseline`, `B_yolov8s_baseline`, `C_yolo26n`).

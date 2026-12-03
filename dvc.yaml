@@ -19,3 +19,49 @@ stages:
     - src/data/prepare_yolo.py
     outs:
     - data/processed/yolo
+  train:
+    desc: >-
+      Entrainement YOLOv8s (experience B) sur GPU, EXTERNE : l'etape s'execute sur Colab (T4), jamais
+      sur cette machine, d'ou `frozen: true` (dvc repro ne la relance pas). Elle est declaree ici
+      avec sa vraie commande, ses entrees et sa sortie pour que la chaine soit complete. Le checkpoint
+      qu'elle produit est enregistre dans le Model Registry ; `python src/models/fetch_champion.py`
+      le rapatrie dans models/champion.pt (version figee dans params.yaml). Voir docs/evaluation_finale.md.
+    frozen: true
+    cmd: python src/models/train.py --config configs/train_b.yaml --export-best models/champion.pt
+    deps:
+    - configs/train_b.yaml
+    - data/processed/split_manifest.csv
+    - data/processed/yolo
+    - src/models/train.py
+    outs:
+    - models/champion.pt
+  evaluate:
+    desc: >-
+      Evaluation finale du champion sur le lot de test (1 029 images), avec le protocole fixe de
+      configs/evaluation_protocol.yaml. Produit les resultats sur l'ensemble du lot ET sur le
+      sous-ensemble propre (sans les journees a labels faux de l'audit). CPU : une a deux minutes.
+    cmd: python src/analysis/analyze_errors.py --weights models/champion.pt --split test
+      --protocol configs/evaluation_protocol.yaml
+      --exclude-mislabelled reports/data_audit/journees.csv
+      --output reports/evaluation_test --metrics metrics.json --device cpu --batch 8
+    deps:
+    - configs/evaluation_protocol.yaml
+    - data/processed/split_manifest.csv
+    - data/raw
+    - models/champion.pt
+    - reports/data_audit/journees.csv
+    - src/analysis/analyze_errors.py
+    outs:
+    - reports/evaluation_test/comptage.csv:
+        cache: false
+    - reports/evaluation_test/comptage_resume.json:
+        cache: false
+    - reports/evaluation_test/erreurs_detail.csv:
+        cache: false
+    - reports/evaluation_test/evaluation_environment.json:
+        cache: false
+    - reports/evaluation_test/exemples:
+        cache: false
+    metrics:
+    - reports/evaluation_test/metrics.json:
+        cache: false

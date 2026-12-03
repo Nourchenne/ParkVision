@@ -2,3 +2,4 @@
 *.yaml text eol=lf
 *.yml text eol=lf
 dvc.lock text eol=lf
+dvc.lock whitespace=-trailing-space

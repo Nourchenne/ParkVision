@@ -1,0 +1,45 @@
+{
+  "images_evaluees": 1029,
+  "mae_libres": 10.727891156462585,
+  "mae_occupees": 10.868804664723031,
+  "total_libres_annotees": 55388,
+  "total_libres_predites": 44635,
+  "total_occupees_annotees": 22072,
+  "total_occupees_predites": 33058,
+  "erreurs_par_type": {
+    "oubli": 0,
+    "fausse_detection": 225,
+    "double_detection": 8,
+    "confusion": 11039
+  },
+  "split": "test",
+  "complet": true,
+  "sous_ensemble_propre": {
+    "images_evaluees": 874,
+    "mae_libres": 0.16704805491990846,
+    "mae_occupees": 0.20022883295194507,
+    "total_libres_annotees": 40140,
+    "total_libres_predites": 40280,
+    "total_occupees_annotees": 21820,
+    "total_occupees_predites": 21797,
+    "erreurs_par_type": {
+      "oubli": 0,
+      "fausse_detection": 110,
+      "double_detection": 7,
+      "confusion": 129
+    },
+    "images_exclues": 155,
+    "jours_exclus": [
+      "2012-10-30",
+      "2012-11-06",
+      "2012-11-07"
+    ]
+  },
+  "seuil_confiance": 0.25,
+  "seuil_nms_iou": 0.7,
+  "seuil_appariement_iou": 0.5,
+  "imgsz": 640,
+  "poids": "models/champion.pt",
+  "poids_sha256": "d1f0e97c360394871f2afe92c3bfea6e5192fc82e5d236c968bfcc4fe95657e9",
+  "commit_git": "d105455c79b646006cf46b257f1b044aec4a5988"
+}

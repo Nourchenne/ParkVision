@@ -1,4 +1,4 @@
-"""Analyse des erreurs d'un detecteur YOLO sur le lot valid de ParkVision.
+"""Analyse des erreurs d'un detecteur YOLO sur un lot de ParkVision (valid par defaut).
 
 Produit, pour un fichier de poids donne :
 - comptage.csv : places libres/occupees annotees et predites, image par image ;
@@ -8,8 +8,10 @@ Produit, pour un fichier de poids donne :
 - exemples/ : quelques images annotees (verite et predictions) par type d'erreur.
 - evaluation_environment.json : environnement et empreintes pour comparer les runs.
 
-Le lot valid est lu dans data/processed/split_manifest.csv (jamais data/raw/valid,
-qui correspond a l'ancien decoupage). Le lot test n'est jamais ouvert.
+Le lot est lu dans data/processed/split_manifest.csv (jamais data/raw/valid,
+qui correspond a l'ancien decoupage). Par defaut c'est le lot valid et le lot test n'est
+jamais ouvert : le lot test ne l'est que si --split test est demande explicitement, pour
+l'evaluation finale.
 """
 import argparse
 import csv
@@ -23,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CLASS_NAMES = ("space-empty", "space-occupied")
 MATCH_IOU = 0.5
 ERROR_TYPES = ("oubli", "fausse_detection", "double_detection", "confusion")
+SPLITS = ("train", "valid", "test")
 
 
 def iou(a, b):
@@ -131,12 +134,61 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def read_valid_images(manifest):
+def read_split_images(manifest, split="valid"):
+    if split not in SPLITS:
+        raise ValueError(f"Lot inconnu : {split}")
     with Path(manifest).open(encoding="utf-8-sig", newline="") as stream:
-        rows = [row for row in csv.DictReader(stream) if row["split"] == "valid"]
+        rows = [row for row in csv.DictReader(stream) if row["split"] == split]
     if not rows:
-        raise ValueError("Aucune image valid dans le manifeste.")
+        raise ValueError(f"Aucune image {split} dans le manifeste.")
     return sorted(ROOT / row["image"] for row in rows)
+
+
+def read_valid_images(manifest):
+    return read_split_images(manifest, "valid")
+
+
+def read_mislabelled_days(audit_csv):
+    """Journees a labels faux d'apres l'audit (reports/data_audit/journees.csv)."""
+    with Path(audit_csv).open(encoding="utf-8-sig", newline="") as stream:
+        return {row["date"] for row in csv.DictReader(stream) if row.get("verification") == "labels_faux"}
+
+
+def read_protocol(path):
+    """Seuils de configs/evaluation_protocol.yaml, sans les modifier."""
+    import yaml
+
+    spec = yaml.safe_load(Path(path).read_text(encoding="utf-8-sig"))
+    return {"conf": spec["confidence"], "nms_iou": spec["nms_iou"], "imgsz": spec["imgsz"],
+            "matching_iou": spec["matching_iou"]}
+
+
+def clean_subset_summary(count_rows, details, mislabelled_days):
+    """Comptage et erreurs hors journees a labels faux (le nom d'image commence par sa date)."""
+    kept = [row for row in count_rows if row["image"][:10] not in mislabelled_days]
+    kept_names = {row["image"] for row in kept}
+    summary = summarize_counts(kept)
+    summary["erreurs_par_type"] = {
+        kind: sum(1 for d in details if d["type"] == kind and d["image"] in kept_names)
+        for kind in ERROR_TYPES}
+    summary["images_exclues"] = len(count_rows) - len(kept)
+    summary["jours_exclus"] = sorted(mislabelled_days)
+    return summary
+
+
+def metrics_payload(summary):
+    """Valeurs numeriques a plat pour `dvc metrics show`."""
+    def flat(prefix, block):
+        return {f"{prefix}{key}": value for key, value in block.items()
+                if isinstance(value, (int, float)) and not isinstance(value, bool)}
+
+    metrics = flat("", {k: v for k, v in summary.items() if k != "erreurs_par_type"})
+    metrics.update({f"erreurs_{kind}": count for kind, count in summary["erreurs_par_type"].items()})
+    clean = summary.get("sous_ensemble_propre")
+    if clean:
+        metrics.update(flat("propre_", {k: v for k, v in clean.items() if k != "erreurs_par_type"}))
+        metrics.update({f"propre_erreurs_{kind}": count for kind, count in clean["erreurs_par_type"].items()})
+    return metrics
 
 
 def choose_examples(per_image_events, per_image_gap, per_type=2, largest=2):
@@ -222,12 +274,24 @@ def main():
     parser.add_argument("--batch", type=int, default=16)
     parser.add_argument("--device", default="0")
     parser.add_argument("--limit", type=int, help="Essai : ne traiter que N images")
+    parser.add_argument("--split", default="valid", choices=("valid", "test"),
+                        help="Lot a analyser (defaut valid ; test = evaluation finale)")
+    parser.add_argument("--protocol", help="Lire seuils et imgsz dans ce fichier (evaluation_protocol.yaml)")
+    parser.add_argument("--exclude-mislabelled",
+                        help="CSV d'audit des journees : ajoute les resultats hors journees a labels faux")
+    parser.add_argument("--metrics", help="Ecrit ce fichier de metriques (JSON a plat) dans --output")
     args = parser.parse_args()
+
+    if args.protocol:
+        protocol = read_protocol(ROOT / args.protocol)
+        if protocol["matching_iou"] != MATCH_IOU:
+            raise ValueError("Le seuil d'appariement du protocole differe de celui du script.")
+        args.conf, args.nms_iou, args.imgsz = protocol["conf"], protocol["nms_iou"], protocol["imgsz"]
 
     import ultralytics
     from PIL import Image
 
-    images = read_valid_images(ROOT / args.manifest)
+    images = read_split_images(ROOT / args.manifest, args.split)
     if args.limit:
         images = images[:args.limit]
     output = (ROOT / args.output) if not Path(args.output).is_absolute() else Path(args.output)
@@ -275,6 +339,12 @@ def main():
     summary = summarize_counts(count_rows)
     summary["erreurs_par_type"] = {kind: sum(1 for d in details if d["type"] == kind)
                                    for kind in ERROR_TYPES}
+    if args.split != "valid":  # le resume du lot valid reste inchange
+        summary["split"] = args.split
+        summary["complet"] = not args.limit
+    if args.exclude_mislabelled:
+        summary["sous_ensemble_propre"] = clean_subset_summary(
+            count_rows, details, read_mislabelled_days(ROOT / args.exclude_mislabelled))
     summary.update({
         "seuil_confiance": args.conf, "seuil_nms_iou": args.nms_iou,
         "seuil_appariement_iou": MATCH_IOU, "imgsz": args.imgsz,
@@ -284,6 +354,10 @@ def main():
     })
     (output / "comptage_resume.json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    if args.metrics:
+        (output / args.metrics).write_text(
+            json.dumps(metrics_payload(summary), indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8", newline="\n")
     (output / "evaluation_environment.json").write_text(
         json.dumps(evaluation_environment(count_rows, summary["commit_git"],
                                           ultralytics.__version__), indent=2) + "\n",
