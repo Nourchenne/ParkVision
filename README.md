@@ -47,6 +47,14 @@ and always requires loopback access. The verified cache defaults to
 Overlays are sampled per-frame estimates with a timestamped preview fallback;
 they are not persistent parking-slot IDs or vehicle tracking.
 
+### ONNX export of the champion
+
+`python -m src.models.export_onnx` exports the champion checkpoint to ONNX and benchmarks ONNX Runtime
+against PyTorch (the network alone runs about 1.3 to 1.4 times faster on CPU; end to end through
+ultralytics the difference depends on the exported input size). The exported model, the measurements and
+the comparison of the detections are in [docs/onnx.md](docs/onnx.md) and `reports/onnx/`. The API still
+serves the PyTorch champion from the registry.
+
 ## Model Registry — Phase 2
 
 The [teammate registration guide](docs/model_registry_teammate_guide.md) walks

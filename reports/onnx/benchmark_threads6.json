@@ -1,0 +1,35 @@
+{
+  "onnx_path": "reports\\onnx\\champion.onnx",
+  "runs": 50,
+  "pytorch_end_to_end_ms": 99.533,
+  "onnxruntime_end_to_end_ms": 159.4,
+  "end_to_end_speedup": 0.624,
+  "pytorch_forward_ms": 193.387,
+  "onnxruntime_inference_ms": 147.83,
+  "forward_speedup": 1.308,
+  "forward_threads": 6,
+  "comparison": {
+    "images": 20,
+    "identical_counts": 18,
+    "identical_counts_share": 0.9,
+    "max_count_difference": 1,
+    "mean_count_difference": 0.1,
+    "confidence": 0.25,
+    "nms_iou": 0.7,
+    "imgsz": 640
+  },
+  "image": "2012-09-14_09_31_12_jpg.rf.e373f1b3a3d68d514aa1dbcba595b031.jpg",
+  "environment": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "AMD64 Family 23 Model 96 Stepping 1, AuthenticAMD",
+    "python": "3.12.10",
+    "torch": "2.15.0+cpu",
+    "logical_cpus": 12,
+    "onnxruntime": "1.19.0",
+    "ultralytics": "8.4.201",
+    "device": "cpu",
+    "onnxruntime_providers": [
+      "CPUExecutionProvider"
+    ]
+  }
+}
