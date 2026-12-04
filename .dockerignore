@@ -16,3 +16,11 @@ frontend
 **/__pycache__
 .pytest_cache
 *.mp4
+# Large local files that no image needs
+models
+*.pt
+*.onnx
+tracking
+mlruns
+.coverage
+coverage.xml

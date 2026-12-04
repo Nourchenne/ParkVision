@@ -1,0 +1,76 @@
+# Training environment for ParkVision (YOLO training, evaluation, DVC and MLflow tools).
+#
+# It reproduces the environment of requirements-training.txt, so that a training run does not depend on the
+# machine it starts from. The data and the results stay OUTSIDE the image (mounted volumes): the image holds
+# only the code and the configurations.
+#
+# CPU image (default), enough to check the inputs and to run the tools:
+#   docker build -f Dockerfile.training -t parkvision-training .
+#
+# GPU image: build with a CUDA wheel index of PyTorch, and run with the NVIDIA container toolkit (--gpus all):
+#   docker build -f Dockerfile.training -t parkvision-training:gpu \
+#     --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu121 .
+#
+# Run (the default command only verifies the inputs, it never starts a long training by accident):
+#   docker run --rm -v ./data:/app/data parkvision-training
+#   docker run --rm --gpus all -v ./data:/app/data -v ./runs:/app/runs -v ./tracking:/app/tracking \
+#     -v ./exports:/app/exports -v ./models:/app/models \
+#     parkvision-training:gpu --config configs/train_b.yaml --export-best models/champion.pt
+# See docs/training_workflow.md.
+
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
+# The two versions go together (torchvision 0.29 is built for torch 2.15): they are pinned for reproducibility.
+ARG TORCH_VERSION=2.15.0
+ARG TORCHVISION_VERSION=0.29.2
+
+
+FROM python:3.12-slim AS builder
+
+ARG TORCH_INDEX_URL
+ARG TORCH_VERSION
+ARG TORCHVISION_VERSION
+
+WORKDIR /app
+
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# PyTorch first, from the requested index (CPU or CUDA), then the pinned project requirements, then
+# torchvision again from the same index: ultralytics would otherwise pull a PyPI build of a different flavour.
+RUN pip install --no-cache-dir --default-timeout=120 --retries 5 \
+    torch==${TORCH_VERSION} --extra-index-url ${TORCH_INDEX_URL}
+COPY requirements-training.txt .
+RUN pip install --no-cache-dir --default-timeout=120 --retries 5 -r requirements-training.txt
+RUN pip install --no-cache-dir --default-timeout=120 --retries 5 --force-reinstall --no-deps \
+    torchvision==${TORCHVISION_VERSION} --extra-index-url ${TORCH_INDEX_URL}
+
+
+FROM python:3.12-slim
+
+WORKDIR /app
+
+# OpenCV (used by ultralytics) needs these two system libraries.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Run as a normal user: training never needs root, and files written to mounted folders keep a sane owner.
+RUN useradd --create-home --uid 1000 trainer \
+    && mkdir -p /app/runs /app/tracking /app/exports /app/models \
+    && chown -R trainer:trainer /app
+
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    YOLO_CONFIG_DIR=/tmp/ultralytics \
+    MPLCONFIGDIR=/tmp/matplotlib
+
+COPY --chown=trainer:trainer src/ ./src/
+COPY --chown=trainer:trainer configs/ ./configs/
+COPY --chown=trainer:trainer params.yaml ./params.yaml
+
+USER trainer
+
+ENTRYPOINT ["python", "src/models/train.py"]
+CMD ["--config", "configs/train_b.yaml", "--check"]

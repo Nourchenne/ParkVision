@@ -35,7 +35,7 @@ def test_the_image_is_published_only_from_a_push_to_main(workflow, publish):
 
 def test_it_waits_for_every_other_job_to_pass(workflow, publish):
     others = set(workflow["jobs"]) - {"publish-image"}
-    assert set(publish["needs"]) == others == {"quality", "frontend", "docker-security"}
+    assert set(publish["needs"]) == others == {"quality", "frontend", "docker-security", "docker-training"}
 
 
 def test_it_has_the_least_privilege_needed_to_push_a_package(workflow, publish):

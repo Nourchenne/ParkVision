@@ -129,7 +129,9 @@ dvc repro
 python src/models/train.py --config configs/train_c.yaml --check
 ```
 
-`--check` validates inputs without training. For training and run transfer,
+`--check` validates inputs without training. The training environment is also available as a Docker image
+(`Dockerfile.training`, CPU or GPU, pinned dependencies, no root; build and run commands in
+[the training workflow](docs/training_workflow.md#7-environnement-dentraînement-dans-docker)). For training and run transfer,
 follow [the training workflow](docs/training_workflow.md). Experiment reports
 are available for [B](docs/experience_b.md) and [C](docs/experience_c.md).
 

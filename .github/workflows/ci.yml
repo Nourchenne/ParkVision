@@ -88,11 +88,35 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: 0
 
+  docker-training:
+    # The training environment must build and start: a Dockerfile that is never built silently rots.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build training image (CPU)
+        run: docker build -t parkvision-training:ci -f Dockerfile.training .
+      - name: Smoke test, the libraries of the training environment import
+        run: >-
+          docker run --rm --entrypoint python parkvision-training:ci -c
+          "import torch, torchvision, ultralytics, mlflow, dvc, yaml, onnxruntime;
+          print(ultralytics.__version__, torch.__version__, torchvision.__version__)"
+      - name: Smoke test, the training entry point starts
+        run: docker run --rm parkvision-training:ci --help
+      - name: Smoke test, the image does not run as root
+        run: test "$(docker run --rm --entrypoint id parkvision-training:ci -u)" = "1000"
+      - name: Scan image for vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: parkvision-training:ci
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: 0
+
   publish-image:
     # Publishes the backend image to GitHub Container Registry. Only from main (never for a pull request),
     # and only when every other job of the same run has passed.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [quality, frontend, docker-security]
+    needs: [quality, frontend, docker-security, docker-training]
     runs-on: ubuntu-latest
     permissions:
       contents: read
