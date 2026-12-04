@@ -34,9 +34,10 @@ def test_every_code_cell_is_valid_python(code):
 
 def test_it_reads_the_files_the_pipeline_produces():
     text = NOTEBOOK.read_text(encoding="utf-8")
-    for path in ("camera_split_manifest.csv", "journees.csv"):
-        assert path in text
-        assert list(ROOT.glob(f"**/{path}")), path  # le fichier lu existe dans le dépôt (ou après dvc pull)
+    assert "journees.csv" in text and (ROOT / "reports" / "data_audit" / "journees.csv").is_file()
+    # le manifeste n'est pas versionné dans Git : il est produit par un script du projet
+    assert "camera_split_manifest.csv" in text
+    assert "camera_split_manifest.csv" in (ROOT / "src" / "data" / "prepare_camera_split.py").read_text(encoding="utf-8")
 
 
 def test_it_never_writes_data_or_uses_absolute_paths(code):
