@@ -1,0 +1,5 @@
+# Outils optionnels de surveillance (rapport de dérive) : python -m pip install -r requirements-monitoring.txt
+# Evidently 0.7 n'est pas compatible avec pandas 3, d'où la borne.
+evidently==0.7.23
+pandas>=2.2,<3
+numpy<2.3

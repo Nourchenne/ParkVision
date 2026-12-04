@@ -1,0 +1,40 @@
+{
+  "variables": {
+    "total": {
+      "p_value": 9.404462911407612e-51,
+      "method": "K-S p_value",
+      "drift": true
+    },
+    "occupied_share": {
+      "p_value": 1.815349328624366e-09,
+      "method": "K-S p_value",
+      "drift": true
+    },
+    "conf_mean": {
+      "p_value": 1.815349328624366e-09,
+      "method": "K-S p_value",
+      "drift": true
+    },
+    "conf_min": {
+      "p_value": 0.001210257090407292,
+      "method": "K-S p_value",
+      "drift": true
+    },
+    "no_detection": {
+      "p_value": 0.0,
+      "method": "Z-test p_value",
+      "drift": true
+    }
+  },
+  "en_derive": [
+    "conf_mean",
+    "conf_min",
+    "no_detection",
+    "occupied_share",
+    "total"
+  ],
+  "part_en_derive": 1.0,
+  "derive_detectee": true,
+  "seuil_part": 0.5,
+  "variables_ignorees": []
+}
