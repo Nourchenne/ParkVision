@@ -168,6 +168,43 @@ la validation de l'essai court. Aucun entraînement complet CPU n'est autorisé
 par défaut dans ce script. Un essai CPU reste possible avec `--smoke --device cpu`
 après installation locale des dépendances, mais il sera plus lent.
 
+## 7. Environnement d'entraînement dans Docker
+
+`Dockerfile.training` décrit l'environnement d'entraînement : il installe `requirements-training.txt` (versions
+figées) et PyTorch, puis lance `src/models/train.py`. Il sert de référence reproductible : un entraînement ne dépend
+plus de la machine sur laquelle il démarre. Il est distinct de `Dockerfile.backend`, qui est l'image de l'API
+(inférence). L'image ne contient que le code, les configurations et `params.yaml` : **les données, les poids et les
+résultats restent à l'extérieur**, dans des volumes montés. Elle s'exécute sans les droits administrateur.
+
+Construire l'image CPU (par défaut) :
+
+```powershell
+docker build -f Dockerfile.training -t parkvision-training .
+```
+
+Construire l'image GPU, avec l'index CUDA de PyTorch (l'exécution demande le NVIDIA Container Toolkit) :
+
+```powershell
+docker build -f Dockerfile.training -t parkvision-training:gpu --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu121 .
+```
+
+La commande par défaut est **`--check`** : elle vérifie les entrées (classes, manifeste, images, journées) sans
+entraîner. Il faut seulement monter les données, qui viennent de `dvc pull` :
+
+```powershell
+docker run --rm -v ./data:/app/data parkvision-training
+```
+
+Pour entraîner pour de vrai (GPU), on remplace la commande et on monte les dossiers de sortie :
+
+```powershell
+docker run --rm --gpus all -v ./data:/app/data -v ./runs:/app/runs -v ./tracking:/app/tracking -v ./exports:/app/exports -v ./models:/app/models parkvision-training:gpu --config configs/train_b.yaml --export-best models/champion.pt
+```
+
+C'est la commande de l'étape `train` de `dvc.yaml`. L'étape reste marquée externe parce qu'elle demande un GPU ;
+l'image rend son environnement reproductible partout. La CI construit l'image (CPU) à chaque pull request, vérifie
+que les bibliothèques s'importent, que le point d'entrée démarre et que l'image ne tourne pas en administrateur.
+
 ## Limites à garder dans le rapport
 
 - Les journées sont séparées, pas nécessairement les parkings/caméras. Cela ne
