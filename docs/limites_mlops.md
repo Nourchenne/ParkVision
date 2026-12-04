@@ -132,6 +132,8 @@ alerte et la vidéo hors domaine en déclenche sur toutes les fenêtres. Le moni
 aucune intervention humaine, le problème de généralisation connu du projet (voir
 [camera_split.md](camera_split.md)).
 
+**Mise à jour.** Un rapport Evidently est maintenant disponible sur ces mêmes journaux (test statistique par variable de sortie, contre un journal de référence) : voir [derive_evidently.md](derive_evidently.md). Il confirme la dérive (5 variables sur 5) ; les limites ci-dessous restent vraies pour les entrées.
+
 **Ce que ce n'est pas.** C'est une dérive observée sur les **sorties** du modèle, pas sur les **entrées** :
 - pas de test statistique (Kolmogorov-Smirnov, PSI, MMD) contre une distribution de référence ;
 - aucune mesure sur les images elles-mêmes (luminosité, couleur, descripteurs du réseau) ;

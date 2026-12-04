@@ -139,6 +139,9 @@ The exploratory data analysis (class balance, places per camera, occupation per 
 is the notebook [notebooks/ParkVision_EDA.ipynb](notebooks/ParkVision_EDA.ipynb); it only reads the data and the
 audit files, after `dvc pull`.
 
+Drift on the prediction logs can be checked with an Evidently report
+([docs/derive_evidently.md](docs/derive_evidently.md), optional `requirements-monitoring.txt`).
+
 ## Model-quality validation
 
 The gate reads existing counting results and a portable MLflow export ZIP (or
