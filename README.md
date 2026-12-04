@@ -135,6 +135,10 @@ python src/models/train.py --config configs/train_c.yaml --check
 follow [the training workflow](docs/training_workflow.md). Experiment reports
 are available for [B](docs/experience_b.md) and [C](docs/experience_c.md).
 
+The exploratory data analysis (class balance, places per camera, occupation per day, hours, brightness, box sizes)
+is the notebook [notebooks/ParkVision_EDA.ipynb](notebooks/ParkVision_EDA.ipynb); it only reads the data and the
+audit files, after `dvc pull`.
+
 ## Model-quality validation
 
 The gate reads existing counting results and a portable MLflow export ZIP (or
