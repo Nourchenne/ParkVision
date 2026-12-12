@@ -3,6 +3,8 @@
 import io
 import json
 import shutil
+import statistics
+import time
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
@@ -300,3 +302,59 @@ def test_loader_reads_validation_metrics_from_the_run(monkeypatch, tmp_path):
     assert instance.info.validation_metrics == {
         "metrics/mAP50(B)": 0.91, "metrics/precision(B)": 0.88,
     }
+
+# --- latency -----------------------------------------------------------------------------------
+# The model is a fake, so these tests check the API overhead and the reported timing, not the real model speed.
+# The limits are deliberately wide (a CI runner is slower than a laptop) so that a test never fails at random.
+
+LATENCY_REQUESTS = 20
+MAX_MEDIAN_ROUND_TRIP_S = 0.5
+MAX_ROUND_TRIP_S = 2.0
+MAX_REPORTED_INFERENCE_MS = 1000
+
+
+def timed_upload(client):
+    started = time.perf_counter()
+    response = upload(client)
+    elapsed = time.perf_counter() - started
+    assert response.status_code == 200
+    return response.json(), elapsed
+
+
+def test_predict_reports_a_plausible_inference_time(loaded):
+    client, _, _ = loaded
+    body, _ = timed_upload(client)
+    assert 0 <= body["inference_time_ms"] < MAX_REPORTED_INFERENCE_MS
+
+
+def test_predict_round_trip_stays_fast_with_a_fake_model(loaded):
+    client, model, _ = loaded
+    durations = [timed_upload(client)[1] for _ in range(LATENCY_REQUESTS)]
+    assert len(model.calls) == LATENCY_REQUESTS
+    # The median ignores an isolated slow request on a busy runner; the maximum catches a real regression.
+    assert statistics.median(durations) < MAX_MEDIAN_ROUND_TRIP_S
+    assert max(durations) < MAX_ROUND_TRIP_S
+
+
+def test_reported_inference_time_never_exceeds_the_round_trip(loaded):
+    client, _, _ = loaded
+    for _ in range(5):
+        body, elapsed = timed_upload(client)
+        assert body["inference_time_ms"] <= elapsed * 1000
+
+
+class SlowModel(FakeModel):
+    delay = 0.05
+
+    def predict(self, frame):
+        time.sleep(self.delay)
+        return super().predict(frame)
+
+
+def test_inference_time_is_really_measured_around_the_model(tmp_path):
+    slow = SlowModel()
+    app = create_app(settings(tmp_path), lambda _: service(slow))
+    with TestClient(app) as client:
+        body, elapsed = timed_upload(client)
+    assert body["inference_time_ms"] >= SlowModel.delay * 1000 * 0.9  # the 50 ms of the model are counted
+    assert body["inference_time_ms"] <= elapsed * 1000
