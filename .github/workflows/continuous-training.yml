@@ -1,0 +1,46 @@
+name: Continuous training check
+
+# Manual only. It reads the evaluation and the prediction logs that are committed in the repository and says whether a
+# new training is needed (docs/entrainement_continu.md). It never trains, never writes to the model registry and uses
+# no secret: the training itself needs a GPU and the data, so it stays a deliberate step (docs/training_workflow.md).
+on:
+  workflow_dispatch:
+    inputs:
+      log:
+        description: "Prediction log (JSONL) committed in the repository; leave empty to check the evaluation only"
+        required: false
+        default: "reports/monitoring/demo_in_domain.jsonl"
+      candidate_metrics:
+        description: "Evaluation metrics (JSON) of a candidate model, to check whether it can replace the champion"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  decide:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the only dependency
+        run: python -m pip install PyYAML==6.0.3
+      - name: Decide whether a new training is needed
+        env:
+          LOG: ${{ inputs.log }}
+          CANDIDATE: ${{ inputs.candidate_metrics }}
+        run: |
+          args=(--output ct-decision.json)
+          if [ -n "$LOG" ]; then args+=(--log "$LOG"); fi
+          if [ -n "$CANDIDATE" ]; then args+=(--candidate-metrics "$CANDIDATE"); fi
+          python src/models/continuous_training.py "${args[@]}" | tee ct-decision.txt
+          { echo '## Continuous training decision'; echo '```'; cat ct-decision.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ct-decision
+          path: |
+            ct-decision.json
+            ct-decision.txt

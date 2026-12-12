@@ -142,7 +142,8 @@ audit files, after `dvc pull`.
 Drift on the prediction logs can be checked with an Evidently report
 ([docs/derive_evidently.md](docs/derive_evidently.md), optional `requirements-monitoring.txt`). Prometheus metrics, alert
 rules and a Grafana dashboard are described in [docs/monitoring_prometheus.md](docs/monitoring_prometheus.md)
-(`docker compose --profile monitoring up --build`).
+(`docker compose --profile monitoring up --build`). A minimal continuous-training check (retrain or not, candidate
+eligibility; it never trains nor promotes) is described in [docs/entrainement_continu.md](docs/entrainement_continu.md).
 
 ## Model-quality validation
 

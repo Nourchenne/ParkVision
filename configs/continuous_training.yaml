@@ -1,0 +1,10 @@
+# Continuous training: when to ask for a new training, and how a candidate is compared with the champion.
+# The champion quality gate itself stays in configs/model_quality.yaml (single source of thresholds).
+evaluation:
+  # Metrics of the evaluation on the clean subset of the test split (reports/evaluation_test/metrics.json):
+  # the full split contains days whose labels are wrong (docs/data_audit.md).
+  metrics_prefix: propre_
+candidate:
+  # A candidate is eligible only if it passes the quality gate AND each counting error (MAE) is at most this much
+  # above the champion's (places per image). Promotion itself stays manual (configs/registry_policy.yaml).
+  max_mae_increase: 0.05
