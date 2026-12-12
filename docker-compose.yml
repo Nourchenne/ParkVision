@@ -8,6 +8,8 @@ services:
     environment:
       PARKVISION_DOCKER_BRIDGE_TRUSTED: "true"
       PARKVISION_MODEL_RELOAD_ENABLED: "true"
+      # Aggregate Prometheus counters on /metrics (no image data); scraped by the "monitoring" profile below.
+      PARKVISION_METRICS_ENABLED: "true"
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
@@ -26,8 +28,45 @@ services:
     networks:
       - parkvision-net
 
+  # Optional monitoring stack: docker compose --profile monitoring up --build
+  # Prometheus on http://127.0.0.1:9090 (alerts), Grafana on http://127.0.0.1:3000 (dashboard "ParkVision - predictions").
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: ["monitoring"]
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - parkvision-prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      - backend
+    networks:
+      - parkvision-net
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    profiles: ["monitoring"]
+    environment:
+      # Change it in .env (GRAFANA_ADMIN_PASSWORD) ; the port is bound to the loopback address only.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - parkvision-grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - parkvision-net
+
 networks:
   parkvision-net:
 
 volumes:
   parkvision-model-cache:
+  parkvision-prometheus-data:
+  parkvision-grafana-data:

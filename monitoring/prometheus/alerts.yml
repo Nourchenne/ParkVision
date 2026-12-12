@@ -1,0 +1,40 @@
+# Alert rules. The first two are the two rules of the JSONL monitoring (docs/monitoring.md), evaluated on the same
+# window of the last 20 successful predictions (parkvision_window_size) : the thresholds are the same 0.5 and 0.5.
+# tests/test_prometheus_stack.py checks that they stay equal to src/analysis/monitor_report.py.
+groups:
+  - name: parkvision-predictions
+    rules:
+      - alert: ParkVisionLowConfidence
+        expr: parkvision_window_size >= 20 and parkvision_window_confidence_mean < 0.5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Mean detection confidence below 0.5"
+          description: "Over the last 20 predictions the mean confidence is {{ $value | printf \"%.2f\" }} (threshold 0.5): the images may be outside the training domain."
+
+      - alert: ParkVisionEmptyResults
+        expr: parkvision_window_size >= 20 and parkvision_window_empty_share > 0.5
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "More than half of the predictions detect nothing"
+          description: "{{ $value | humanizePercentage }} of the last 20 predictions have no detection (threshold 50 %): wrong camera, night, or a model failure."
+
+      - alert: ParkVisionInferenceErrors
+        expr: increase(parkvision_predictions_total{status="error"}[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "The model failed on a prediction"
+          description: "{{ $value | printf \"%.0f\" }} failed prediction(s) in the last 5 minutes."
+
+      - alert: ParkVisionBackendDown
+        expr: up{job="parkvision-backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The ParkVision backend does not answer"
+          description: "Prometheus cannot scrape backend:8000/metrics (is PARKVISION_METRICS_ENABLED=true?)."

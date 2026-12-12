@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse, Response
 
 from src.api.config import Settings, get_settings
+from src.api.metrics import CONTENT_TYPE
 from src.api.model_service import CLASS_NAMES, ModelService, load_champion
 from src.api.monitoring import ROUTE_PREDICT, ROUTE_VISUALIZE, PredictionMonitor
 from src.api.schemas import Prediction
@@ -244,6 +245,14 @@ def create_app(settings: Settings | None = None, loader=load_champion,
             await file.close()
             if path is not None:
                 path.unlink(missing_ok=True)
+
+    if settings.metrics_enabled and monitor is not None and monitor.metrics is not None:
+        metrics = monitor.metrics
+
+        @app.get("/metrics", include_in_schema=False)
+        async def prometheus_metrics():
+            """Aggregate counters only (no image data), opt-in with PARKVISION_METRICS_ENABLED=true."""
+            return Response(content=metrics.render(), media_type=CONTENT_TYPE)
 
     app.include_router(create_video_router(lambda: app.state.video_manager, settings))
 
