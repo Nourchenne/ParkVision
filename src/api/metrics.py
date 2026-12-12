@@ -18,6 +18,7 @@ from prometheus_client import (
     generate_latest,
 )
 from prometheus_client.exposition import CONTENT_TYPE_LATEST
+from prometheus_client.process_collector import ProcessCollector
 
 from src.api.schemas import Prediction
 
@@ -31,6 +32,9 @@ LATENCY_BUCKETS = (0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0)
 class PredictionMetrics:
     def __init__(self) -> None:
         self.registry = CollectorRegistry()
+        # System level (CPU seconds, resident memory, open files...) of the API process: process_* series.
+        # They come from /proc, so they exist on Linux (the Docker image) and are absent on Windows or macOS.
+        ProcessCollector(registry=self.registry)
         self.predictions = Counter("parkvision_predictions_total", "Predictions by route, model version and outcome",
                                    ["route", "model_version", "status"], registry=self.registry)
         self.places = Counter("parkvision_places_detected_total", "Parking places detected, by class",

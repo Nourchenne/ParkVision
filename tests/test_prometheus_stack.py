@@ -139,3 +139,10 @@ def test_the_documentation_matches_the_configuration(rules):
     assert "docker compose --profile monitoring up" in doc and "PARKVISION_METRICS_ENABLED" in doc
     assert "monitoring_prometheus.md" in (ROOT / "README.md").read_text(encoding="utf-8")
     assert "monitoring_prometheus.md" in (ROOT / "docs" / "monitoring.md").read_text(encoding="utf-8")
+
+
+def test_the_dashboard_shows_the_system_level_cpu_and_memory_of_the_api():
+    dashboard = json.loads((GRAFANA / "dashboards" / "parkvision.json").read_text(encoding="utf-8"))
+    expressions = " ".join(target["expr"] for panel in dashboard["panels"] for target in panel["targets"])
+    assert "process_cpu_seconds_total" in expressions and "process_resident_memory_bytes" in expressions
+    assert len({panel["id"] for panel in dashboard["panels"]}) == len(dashboard["panels"]) == 10
