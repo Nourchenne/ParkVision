@@ -54,6 +54,8 @@ Déployer « en continu » un service qui ne doit pas être joignable n'aurait p
   **désactivée** (`promotion.enabled: false`) ; la promotion et le retour arrière se font à la main, avec
   une raison et un verrou partagé ([Phase 2](mlops_phase2.md)).
 
+**Mise à jour.** Le maillon de décision existe maintenant : `src/models/continuous_training.py` lit l'évaluation du champion et les journaux, dit s'il faut réentraîner et si un candidat peut être promu à la main ([entrainement_continu.md](entrainement_continu.md)), avec un workflow GitHub manuel. Il ne lance toujours aucun entraînement et ne promeut rien.
+
 **Pourquoi ce n'est pas fait.**
 - **Pas de vérité terrain en production.** Le monitoring voit qu'une entrée est hors domaine, mais ne sait
   pas ce qu'il y a sur l'image : réentraîner automatiquement sur des images non annotées n'a pas de sens.
