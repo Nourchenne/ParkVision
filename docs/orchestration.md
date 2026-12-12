@@ -15,7 +15,12 @@ une étape de [`dvc.yaml`](../dvc.yaml), avec une nouvelle tentative en cas d'é
 | `prepare_split` | `prepare_split` | `data/processed/split_manifest.csv` (découpage par journée) |
 | `prepare_yolo` | `prepare_yolo` | `data/processed/yolo/` (images et listes au format YOLO) |
 
-**Limite à connaître : le flux ne prépare que les données.** L'entraînement se fait sur
+Une **troisième tâche**, `training_decision`, vient ensuite : elle lit l'évaluation du champion et
+décide s'il faut réentraîner ([entrainement_continu.md](entrainement_continu.md)). Elle ne fait que
+**lire** : elle ne réentraîne rien et ne touche pas au registre. Un réentraînement demandé est écrit
+comme avertissement dans le journal de l'exécution, pas comme un échec.
+
+**Limite à connaître : le flux ne prépare que les données et décide.** L'entraînement se fait sur
 Colab et ne fait pas partie du flux.
 
 ## Préparer l'environnement
@@ -92,6 +97,39 @@ Les étapes ne se réexécutent réellement que si `data/raw`, le script de l'é
 `dvc.lock` changent. Une deuxième exécution immédiate montre donc toujours des étapes
 sautées.
 
+## Gestion des erreurs et reprise
+
+Tout est dans [`orchestration/parkvision_flow.py`](../orchestration/parkvision_flow.py), en trois mécanismes :
+
+| Mécanisme | Réglage | Effet |
+|---|---|---|
+| **Reprise** | `retries=2`, `retry_delay_seconds=[10, 60]` | une étape DVC qui échoue est relancée deux fois, après 10 s puis 60 s : une coupure réseau passagère vers le stockage DVC se corrige seule |
+| **Délai maximal** | `timeout_seconds=1800` (300 pour la décision) | une étape bloquée est interrompue au lieu d'être attendue sans fin |
+| **Échec définitif** | hook `on_failure=record_failure` | quand les reprises sont épuisées, il écrit l'étape, le code de retour et l'heure dans un journal, une seule fois (pas à chaque essai) |
+
+Quand une tâche échoue pour de bon, **le flux s'arrête** : `prepare_yolo` ne démarre pas sur un découpage
+incomplet. `run_stage` transforme l'échec de la commande en `StageFailed`, qui garde le nom de l'étape et le
+code de retour : le message d'erreur dit lequel des deux `dvc repro` a échoué, et pas seulement qu'un
+processus a renvoyé un code non nul.
+
+**Journal des échecs** : `~/.parkvision/orchestration/failures.jsonl` (ou le fichier de la variable
+`PARKVISION_FAILURE_LOG`), une ligne JSON par échec définitif :
+
+```json
+{"at_utc": "2026-12-12T22:30:41+00:00", "task": "prepare_split", "stage": "prepare_split", "returncode": 9, "error": "StageFailed: stage 'prepare_split' failed with exit code 9"}
+```
+
+Il est écrit **hors du dépôt**, et une erreur d'écriture (dossier inaccessible) ne masque pas l'échec de la tâche.
+Les reprises et l'échec définitif se voient aussi dans l'interface Prefect : la tâche passe par *Retrying*
+puis *Failed*.
+
+**Ce qui est vérifié** par des tests qui exécutent de vrais flux Prefect locaux
+(`tests/test_prefect_resilience.py`) : un échec passager est repris et le flux réussit ; un échec permanent
+donne exactement trois essais, un seul enregistrement, et l'étape suivante n'est jamais atteinte ; un journal
+inaccessible ne change pas le résultat ; la décision échoue bruyamment si elle ne peut pas être produite.
+**Ce qui ne l'est pas** : le délai maximal n'est vérifié que par sa valeur configurée (pas de test qui attend 30 minutes),
+et aucune capture de l'interface ne montre une reprise réelle.
+
 ## Créer le déploiement
 
 Un flux lancé à la main s'exécute une fois. Un **déploiement** permet de le déclencher à
@@ -132,7 +170,7 @@ Ready) et ses exécutions :
 
 ## Limites connues
 
-- **Seule la préparation des données est orchestrée** : l'entraînement (Colab), la
+- **Seules la préparation des données et la décision d'entraînement sont orchestrées** : l'entraînement (Colab), la
   validation, l'enregistrement du modèle et son déploiement ne le sont pas.
 - **Le déploiement n'est actif que tant que `serve_pipeline.py` tourne**, et la
   planification n'est exécutée que si la machine est allumée à 03:00. Il n'y a ni *work
