@@ -47,9 +47,10 @@ def test_flow_runs_split_before_yolo():
     module = load_flow_module()
     order = []
     with mock.patch.object(module, "run_prepare_split", side_effect=lambda: order.append("split")), \
-            mock.patch.object(module, "run_prepare_yolo", side_effect=lambda: order.append("yolo")):
+            mock.patch.object(module, "run_prepare_yolo", side_effect=lambda: order.append("yolo")), \
+            mock.patch.object(module, "run_training_decision", side_effect=lambda: order.append("decision")):
         module.parkvision_pipeline.fn()
-    assert order == ["split", "yolo"]
+    assert order == ["split", "yolo", "decision"]
 
 
 def test_dvc_yaml_defines_the_stages_the_flow_calls():
