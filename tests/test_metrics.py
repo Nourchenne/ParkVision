@@ -90,7 +90,8 @@ def test_the_window_matches_the_monitoring_rules_exactly():
 def test_the_exposition_has_no_image_data_and_no_unbounded_label():
     metrics = PredictionMetrics()
     metrics.observe(ROUTE_PREDICT, prediction())
-    text = metrics.render().decode("utf-8")
+    # Les séries `process_*` (CPU, mémoire, descripteurs de fichiers) sont celles de la bibliothèque : on contrôle les nôtres.
+    text = "\n".join(line for line in metrics.render().decode("utf-8").splitlines() if "parkvision_" in line)
     assert "parkvision_predictions_total" in text
     labels = set(re.findall(r"(\w+)=\"", text))
     assert labels <= {"route", "model_version", "status", "class_name", "le"}  # que des étiquettes bornées
