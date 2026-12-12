@@ -90,7 +90,8 @@ def test_the_window_matches_the_monitoring_rules_exactly():
 def test_the_exposition_has_no_image_data_and_no_unbounded_label():
     metrics = PredictionMetrics()
     metrics.observe(ROUTE_PREDICT, prediction())
-    text = metrics.render().decode("utf-8")
+    # Les séries `process_*` (CPU, mémoire, descripteurs de fichiers) sont celles de la bibliothèque : on contrôle les nôtres.
+    text = "\n".join(line for line in metrics.render().decode("utf-8").splitlines() if "parkvision_" in line)
     assert "parkvision_predictions_total" in text
     labels = set(re.findall(r"(\w+)=\"", text))
     assert labels <= {"route", "model_version", "status", "class_name", "le"}  # que des étiquettes bornées
@@ -218,3 +219,19 @@ def test_a_failing_model_is_counted_as_an_error(tmp_path):
 def test_the_serving_requirements_and_the_ci_install_the_client_library():
     assert "prometheus-client==0.21.1" in (ROOT / "requirements-serving.txt").read_text(encoding="utf-8")
     assert "prometheus-client==0.21.1" in (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+
+
+def test_system_metrics_of_the_process_come_from_the_standard_collector_without_a_new_dependency():
+    import os
+    import sys
+
+    metrics = PredictionMetrics()
+    text = metrics.render().decode("utf-8")
+    assert "parkvision_predictions_total" in text  # les métriques du modèle restent exposées
+    if sys.platform.startswith("linux") and os.path.isdir("/proc"):
+        # CPU, mémoire résidente : celles du conteneur Docker de l'API
+        assert sample(metrics, "process_cpu_seconds_total") > 0
+        assert sample(metrics, "process_resident_memory_bytes") > 0
+        assert sample(metrics, "process_open_fds") is not None
+    else:
+        assert "process_resident_memory_bytes" not in text  # pas de /proc : absentes, sans erreur

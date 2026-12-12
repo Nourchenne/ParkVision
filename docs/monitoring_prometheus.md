@@ -22,6 +22,13 @@ compteurs, des confiances et des durées, avec des étiquettes en nombre fixe.
 | `parkvision_window_confidence_mean` | jauge | | confiance moyenne sur la fenêtre (NaN si rien n'est détecté) |
 | `parkvision_window_empty_share` | jauge | | part de prédictions sans détection sur la fenêtre |
 
+**Niveau système.** L'API expose aussi les métriques standard du processus (`process_cpu_seconds_total`,
+`process_resident_memory_bytes`, `process_open_fds`, `process_start_time_seconds`), fournies par la
+bibliothèque `prometheus_client` sans dépendance de plus. Le tableau de bord en tire le **CPU** (pourcentage d'un
+cœur : `rate(process_cpu_seconds_total[1m]) * 100`) et la **mémoire résidente**. Elles viennent de `/proc` : elles
+existent **dans le conteneur Docker (Linux)** et sont **absentes si l'API tourne directement sous Windows ou macOS**.
+Elles décrivent le processus de l'API, pas la machine entière ni le GPU.
+
 Les trois jauges de fenêtre sont calculées **comme le script `monitor_report.py`** : les 20 dernières
 prédictions réussies, les erreurs exclues. Les trois routes alimentent les métriques : `/predict`,
 `/predict/visualize` et les images échantillonnées d'une vidéo. Les métriques fonctionnent avec ou sans le
@@ -87,6 +94,8 @@ dans l'onglet *Alerts* de Prometheus (rappel de la mesure : 97,2 % d'images sans
   n'est envoyé. L'ajouter demande un destinataire et un secret (SMTP ou webhook), qui ne se versionnent pas.
 - **Métriques en mémoire** : pas d'historique côté API au-delà de ce que Prometheus a collecté (volumes
   `parkvision-prometheus-data` et `parkvision-grafana-data`).
+- **Pas de métriques de la machine** (disque, réseau, GPU) : seulement celles du processus de l'API. Pour la
+  machine entière, il faudrait un exportateur dédié (node exporter, cAdvisor).
 - **Un seul processus** : l'API tourne avec `--workers 1` ; avec plusieurs processus, chacun aurait ses
   propres compteurs.
 - `/metrics` n'est pas limité à l'adresse locale (Prometheus l'interroge depuis un autre conteneur) : il ne
