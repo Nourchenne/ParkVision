@@ -97,6 +97,8 @@ confiance moyenne, part de résultats vides), applique **deux règles d'alerte**
 confiance ([monitoring.md](monitoring.md)). La page API Diagnostics de la console et l'interface de Prefect
 couvrent le reste de la visibilité.
 
+**Mise à jour.** Une première version de cette pile existe maintenant : `/metrics` (opt-in), Prometheus avec les deux règles d'alerte du monitoring traduites, un tableau de bord Grafana et un profil `docker compose` « monitoring » ([monitoring_prometheus.md](monitoring_prometheus.md)). Il manque Alertmanager (aucune notification n'est envoyée) et le démarrage réel des conteneurs n'a pas été vérifié sur la machine de développement.
+
 **Pourquoi ce n'est pas fait.** Prometheus, Alertmanager et Grafana sont des services à faire tourner en
 continu, avec un point d'accès `/metrics` exposé. Le service est local, sans base de données ni
 exposition, par conception ; un ancien tableau de bord serveur a d'ailleurs été retiré et un test

@@ -52,6 +52,9 @@ $env:PARKVISION_MONITORING_ENABLED = "true"
 python -m uvicorn src.api.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
+Les mêmes signaux sont aussi exposés en métriques Prometheus, avec les mêmes règles d'alerte :
+voir [monitoring_prometheus.md](monitoring_prometheus.md).
+
 ## Lire le journal : rapport et alertes
 
 ```bash

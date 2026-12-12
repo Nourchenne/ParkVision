@@ -44,6 +44,7 @@ class Settings:
     monitoring_enabled: bool = False
     monitoring_log: Path | None = None
     monitoring_max_bytes: int = 5 * 1024 * 1024
+    metrics_enabled: bool = False
 
 
 def _positive_int(name: str, default: int) -> int:
@@ -156,4 +157,5 @@ def get_settings() -> Settings:
         monitoring_enabled=_strict_bool("PARKVISION_MONITORING_ENABLED", False),
         monitoring_log=monitoring_path,
         monitoring_max_bytes=monitoring_max_bytes,
+        metrics_enabled=_strict_bool("PARKVISION_METRICS_ENABLED", False),
     )

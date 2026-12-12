@@ -1,0 +1,15 @@
+# Prometheus of the ParkVision monitoring stack (docker compose --profile monitoring up).
+# It scrapes the backend on the compose network ; the backend must run with PARKVISION_METRICS_ENABLED=true
+# (set by docker-compose.yml).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: parkvision-backend
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["backend:8000"]

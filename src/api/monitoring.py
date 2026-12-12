@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from src.api.config import Settings
+from src.api.metrics import PredictionMetrics
 from src.api.schemas import Prediction
 
 logger = logging.getLogger(__name__)
@@ -28,19 +29,24 @@ ROUTE_VIDEO = "video_frame"
 
 
 class PredictionMonitor:
-    def __init__(self, path: Path, max_bytes: int):
-        self.path = path
+    def __init__(self, path: Path | None, max_bytes: int, metrics: PredictionMetrics | None = None):
+        self.path = path  # None: no JSONL journal, only the Prometheus metrics
         self.max_bytes = max_bytes
+        self.metrics = metrics
         self._lock = threading.Lock()
         self._warned = False
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "PredictionMonitor | None":
-        if not settings.monitoring_enabled or settings.monitoring_log is None:
+        log = settings.monitoring_log if settings.monitoring_enabled else None
+        metrics = PredictionMetrics() if settings.metrics_enabled else None
+        if log is None and metrics is None:
             return None
-        return cls(settings.monitoring_log, settings.monitoring_max_bytes)
+        return cls(log, settings.monitoring_max_bytes, metrics)
 
     def record(self, route: str, prediction: Prediction) -> None:
+        if self.metrics is not None:
+            self._observe(self.metrics.observe, route, prediction)
         confidences = [d.confidence for d in prediction.detections]
         self._append({
             "ts": _now(), "route": route, "model_version": prediction.model.version,
@@ -53,13 +59,25 @@ class PredictionMonitor:
         })
 
     def record_error(self, route: str, model_version: str | None) -> None:
+        if self.metrics is not None:
+            self._observe(self.metrics.observe_error, route, model_version)
         self._append({
             "ts": _now(), "route": route, "model_version": model_version, "error": True,
             "empty": None, "occupied": None, "total": None,
             "conf_mean": None, "conf_min": None, "inference_ms": None,
         })
 
+    def _observe(self, observe, *args) -> None:
+        try:
+            observe(*args)
+        except Exception as exc:  # noqa: BLE001 - metrics must never break inference
+            if not self._warned:
+                self._warned = True
+                logger.warning("metrics_update_failed exc=%s", type(exc).__name__)
+
     def _append(self, entry: dict) -> None:
+        if self.path is None:
+            return
         try:
             line = json.dumps(entry, separators=(",", ":")) + "\n"
             with self._lock:

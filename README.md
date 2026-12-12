@@ -140,7 +140,9 @@ is the notebook [notebooks/ParkVision_EDA.ipynb](notebooks/ParkVision_EDA.ipynb)
 audit files, after `dvc pull`.
 
 Drift on the prediction logs can be checked with an Evidently report
-([docs/derive_evidently.md](docs/derive_evidently.md), optional `requirements-monitoring.txt`).
+([docs/derive_evidently.md](docs/derive_evidently.md), optional `requirements-monitoring.txt`). Prometheus metrics, alert
+rules and a Grafana dashboard are described in [docs/monitoring_prometheus.md](docs/monitoring_prometheus.md)
+(`docker compose --profile monitoring up --build`).
 
 ## Model-quality validation
 
