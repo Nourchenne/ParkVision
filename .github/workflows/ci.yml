@@ -22,9 +22,9 @@ jobs:
       - name: Check Python syntax
         run: python -m compileall -q src tests
       - name: Lint quality gate, registry, importer, and tests
-        run: ruff check --target-version py310 src/api src/data/cluster_cameras.py src/data/prepare_camera_split.py src/data/split_params.py src/models/fetch_champion.py src/analysis/analyze_errors.py src/analysis/validate_model.py src/analysis/validation_contract.py src/analysis/monitor_report.py src/analysis/drift_report.py src/models/continuous_training.py src/models/registry.py src/models/registry_policy.py src/models/registry_adapter.py src/models/registry_lock.py src/models/export_onnx.py src/utils/transfer_run.py tests/
+        run: ruff check --target-version py310 src/api src/data/cluster_cameras.py src/data/prepare_camera_split.py src/data/split_params.py src/models/fetch_champion.py src/analysis/analyze_errors.py src/analysis/validate_model.py src/analysis/validation_contract.py src/analysis/monitor_report.py src/analysis/drift_report.py src/models/continuous_training.py src/models/registry.py src/models/registry_policy.py src/models/registry_adapter.py src/models/registry_lock.py src/models/export_onnx.py src/models/stage_aliases.py src/utils/transfer_run.py scripts/pipeline.py tests/
       - name: Type-check quality gate, registry, importer, and API
-        run: python -m mypy --ignore-missing-imports --explicit-package-bases src/api src/analysis/analyze_errors.py src/analysis/validate_model.py src/analysis/validation_contract.py src/analysis/monitor_report.py src/models/registry.py src/models/registry_policy.py src/models/registry_adapter.py src/models/registry_lock.py src/models/export_onnx.py src/utils/transfer_run.py
+        run: python -m mypy --ignore-missing-imports --explicit-package-bases src/api src/analysis/analyze_errors.py src/analysis/validate_model.py src/analysis/validation_contract.py src/analysis/monitor_report.py src/models/registry.py src/models/registry_policy.py src/models/registry_adapter.py src/models/registry_lock.py src/models/export_onnx.py src/models/stage_aliases.py src/utils/transfer_run.py scripts/pipeline.py
       - name: Validate quality configuration schema
         run: python src/analysis/validate_model.py --check-config --config configs/model_quality.yaml
       - name: Run local and mocked tests with coverage
@@ -80,6 +80,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build backend image
         run: docker build -t parkvision-backend:ci -f Dockerfile.backend .
+      - name: Build frontend image
+        run: docker build -t parkvision-frontend:ci -f frontend/Dockerfile frontend
       - name: Scan image for vulnerabilities (Trivy)
         uses: aquasecurity/trivy-action@v0.36.0
         with:

@@ -4,18 +4,19 @@ ParkVision a été cadré comme une **démonstration locale, sans infrastructure
 tourne sur le poste (boucle locale uniquement, sans base de données, sans écriture dans le registre), les
 données et les modèles sont sur DagsHub, et l'entraînement se fait sur un GPU externe (Colab).
 
-Dans ce cadre, six exigences d'un cycle MLOps complet ne sont **pas** couvertes. Ce sont des **choix**,
-pas des oublis : pour chacune, ce document dit ce qui a été fait à la place, pourquoi on s'est arrêté
-là, et ce qu'il faudrait pour aller jusqu'au bout.
+Dans ce cadre, six exigences d'un cycle MLOps complet ont été examinées une par une. Quatre sont
+maintenant **couvertes**, au moins en partie, et deux restent **non couvertes**. Ce sont des **choix**,
+pas des oublis : pour chacune, ce document dit ce qui a été fait, pourquoi on s'est arrêté là, et ce
+qu'il faudrait pour aller jusqu'au bout.
 
-| # | Exigence non couverte | Ce qui a été fait à la place | Pourquoi on s'arrête là |
-|---|---|---|---|
-| 1 | Déploiement continu (recette puis production) | CI complète, image Docker construite, scannée et publiée, lancement local reproductible | pas de cible de déploiement ; le service est volontairement local |
-| 2 | Réentraînement automatique sur dégradation | détection de la dégradation, porte qualité, évaluation reproductible, promotion manuelle encadrée | pas de vérité terrain en production, pas de GPU automatisable |
-| 3 | Environnements dev / staging / prod | un environnement, configuré par variables, avec un modèle simulé pour les tests | rien à isoler sans cible de déploiement |
-| 4 | Alertes Prometheus + Grafana | monitoring par fichier, règles d'alerte, courbe, rapport | services à faire tourner en continu ; serveur sans exposition ni base |
-| 5 | Détection de dérive formelle (Evidently, Alibi Detect) | détection d'un glissement de distribution par la confiance et le taux de résultats vides, **prouvée par mesure** | le service ne conserve volontairement aucune image |
-| 6 | Validation croisée | découpage par journée, lot de test fixe, protocole d'évaluation figé | un entraînement complet par pli, sur GPU |
+| # | Exigence | Statut | Ce qui est en place | Ce qui manque encore |
+|---|---|---|---|---|
+| 1 | Déploiement continu (recette puis production) | non couvert | CI complète, images Docker construites et scannées, image du backend publiée sur GHCR, lancement local en une commande | une cible de déploiement : le service est volontairement local |
+| 2 | Réentraînement automatique sur dégradation | partiel | décision de réentraînement automatique (`continuous_training.py`), workflow GitHub, porte qualité, évaluation reproductible | le lancement automatique d'un entraînement : pas de vérité terrain en production, pas de GPU automatisable |
+| 3 | Environnements dev / staging / prod | partiel | alias de registre `staging` et `production` à côté de `champion`, configuration par variables | des environnements d'exécution séparés : rien à isoler sans cible de déploiement |
+| 4 | Alertes Prometheus + Grafana | couvert | `/metrics`, Prometheus avec quatre règles d'alerte, tableau de bord Grafana, profil `docker compose` « monitoring » | Alertmanager : aucune notification n'est envoyée |
+| 5 | Détection de dérive (Evidently, Alibi Detect) | couvert | rapport Evidently sur les journaux de prédiction, alertes sur la confiance et le taux de résultats vides, prouvées par mesure | une dérive mesurée sur les **entrées** (le service ne garde aucune image) |
+| 6 | Validation croisée | non couvert | découpage par journée, lot de test fixe, protocole d'évaluation figé, découpage par caméra prêt | les entraînements par pli, sur GPU |
 
 ## 1. Déploiement continu vers la recette puis la production
 
@@ -39,7 +40,7 @@ Déployer « en continu » un service qui ne doit pas être joignable n'aurait p
   redéployant l'étiquette précédente.
 - Authentification, TLS et exposition réseau maîtrisée : c'est un changement de conception du service.
 
-## 2. Réentraînement automatique déclenché par une dégradation des métriques
+## 2. Réentraînement automatique déclenché par une dégradation des métriques (partiel)
 
 **Ce qui est en place.** Chaque maillon existe, mais l'enchaînement reste **manuel** :
 - *Détecter* : le monitoring signale une dégradation (deux règles d'alerte, code de sortie 2).
@@ -73,13 +74,17 @@ Déployer « en continu » un service qui ne doit pas être joignable n'aurait p
 4. Activer la politique de promotion avec ses seuils (`promotion.enabled`, verrou partagé), et un retour
    arrière automatique si les métriques se dégradent après promotion.
 
-## 3. Séparation en environnements dev / staging / prod
+## 3. Séparation en environnements dev / staging / prod (partiel)
 
 **Ce qui est en place.** Un seul environnement : le poste local. La configuration passe par des variables
 d'environnement (`.env`, variables `PARKVISION_*`), ce qui permet d'exécuter la même image avec des
 réglages différents. Les tests s'exécutent sans réseau, sans jeton et avec un faux modèle : la CI n'a
 besoin d'aucun secret pour valider le code. Le registre (DagsHub) est unique, et l'alias `champion`
 désigne le modèle servi.
+
+**Mise à jour.** Les statuts du registre existent maintenant : l'alias `production` suit le champion et
+l'alias `staging` désigne le candidat en attente (version 3, YOLO26n), posés par
+`python -m src.models.stage_aliases --staging 3`. L'API charge toujours `champion`.
 
 **Pourquoi ce n'est pas fait.** Sans cible de déploiement (voir 1), il n'y a rien à isoler : un
 « staging » ne serait qu'une copie locale de l'environnement de développement.
@@ -90,7 +95,7 @@ désigne le modèle servi.
 - Un fichier de configuration et des secrets propres à chaque environnement GitHub.
 - Une promotion de la recette vers la production par changement d'alias, après test de fumée.
 
-## 4. Alertes Prometheus et Grafana
+## 4. Alertes Prometheus et Grafana (couvert)
 
 **Ce qui est en place.** Le service expose `/health` et `/ready`, renvoie la latence du serveur à chaque
 prédiction (et l'interface mesure la latence côté client). Un **monitoring par fichier** (opt-in, borné)
@@ -116,7 +121,7 @@ l'empêche de revenir.
   de confiance et le nombre de détections par image.
 - Un profil `docker compose` « monitoring » pour lancer le tout localement.
 
-## 5. Détection de dérive au sens formel (Evidently, Alibi Detect)
+## 5. Détection de dérive au sens formel (Evidently, Alibi Detect) (couvert sur les sorties)
 
 **Ce qui est en place : une détection de dérive, simplement pas outillée par une bibliothèque dédiée.**
 Le monitoring surveille la **confiance de détection** et le **taux de résultats vides**. Ce sont les deux

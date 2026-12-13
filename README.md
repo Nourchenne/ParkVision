@@ -10,9 +10,28 @@ Registry packaging, policy-based champion selection, and rollback are covered
 in [the Phase 2 workflow](docs/mlops_phase2.md). Automatic promotion is disabled
 by default and requires explicit policy values and a shared writer lock.
 
-The MLOps requirements that this project deliberately does not cover (continuous deployment, automatic
-retraining, dev/staging/prod environments, Prometheus and Grafana, formal drift detection, cross-validation)
-are listed with what replaces each of them in [docs/limites_mlops.md](docs/limites_mlops.md).
+The MLOps requirements that this project deliberately does not cover (continuous deployment to a hosted
+target, separate dev/staging/prod environments, cross-validation) and the partial ones (continuous training
+decides but does not train) are listed with what replaces each of them in
+[docs/limites_mlops.md](docs/limites_mlops.md).
+
+## Démarrage rapide (une commande)
+
+Application complète, API FastAPI et interface React :
+
+```powershell
+copy .env.example .env    # puis renseigner MLFLOW_TRACKING_USERNAME et MLFLOW_TRACKING_PASSWORD (DagsHub)
+docker compose up --build
+```
+
+- Interface : http://127.0.0.1:5173
+- API et documentation Swagger : http://127.0.0.1:8000/docs
+- Avec la surveillance : `docker compose --profile monitoring up --build` (Prometheus sur
+  http://127.0.0.1:9090, Grafana sur http://127.0.0.1:3000).
+
+Pipeline de données et évaluation finale depuis un clone neuf, en une commande :
+`python scripts/pipeline.py` (ou `make all`). Le script enchaîne `dvc pull`, la récupération du champion
+depuis le registre, `dvc repro` et `dvc metrics show`.
 
 ## Architecture
 
@@ -94,6 +113,15 @@ Registry state verified on 2026-11-20:
 - Version 1: historical YOLO26n evaluation, preserved unchanged.
 
 Use `models:/ParkVision-Detector@champion` to resolve the selected model.
+
+Statuts du registre : MLflow 3 remplace les anciens stages (Staging, Production) par des alias. L'alias
+`production` suit le champion servi et l'alias `staging` désigne le candidat en attente (la version 3,
+YOLO26n) ; `champion` reste l'alias chargé par l'API. Pour les mettre à jour, sans jamais déplacer
+`champion` :
+
+```powershell
+python -m src.models.stage_aliases --staging 3
+```
 B and C have verified inference and archived validation evidence.
 A remains an MLflow baseline because its counting MAEs exceed the quality thresholds.
 The initial champion was selected manually with an MLflow audit record.
