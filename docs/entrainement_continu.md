@@ -58,10 +58,12 @@ Le champion est dans les limites, la vidéo du domaine ne déclenche rien, la ca
 
 ## Workflow GitHub
 
-*Actions → Continuous training check → Run workflow*. Il lit les fichiers **versionnés** du dépôt (par défaut le
-journal de la vidéo de démo), affiche la décision dans le résumé du job et la publie en artefact. Il est **manuel
-uniquement**, sans secret, avec la seule permission de lecture, et passe ses entrées par l'environnement (pas
-d'injection possible dans le script).
+*Actions → Continuous training check*. Il se déclenche **chaque lundi à 06:00 UTC** et à la demande (*Run
+workflow*). Il lit les fichiers **versionnés** du dépôt (par défaut le journal de la vidéo de démo), affiche la
+décision dans le résumé du job et la publie en artefact. Quand la décision est « OUI », il ouvre **une seule issue**
+(« Retraining requested… ») pour qu'une personne lance l'entraînement : s'il en existe déjà une ouverte, il n'en
+crée pas d'autre. Il n'utilise aucun secret, seulement le jeton que GitHub donne au job (lecture du dépôt, écriture
+des issues), et passe ses entrées par l'environnement (pas d'injection possible dans le script).
 
 ## Ce que ce n'est pas
 
@@ -71,8 +73,9 @@ d'injection possible dans le script).
 - **Un signal hors domaine n'est pas guéri par un réentraînement sur les mêmes données.** La décision « OUI »
   de la caméra de surveillance dit que le modèle ne généralise pas à ce parking ; il faut d'abord des images
   annotées de ce parking (voir [camera_split.md](camera_split.md)).
-- **Pas de déclenchement planifié.** Un déclenchement hebdomadaire n'aurait de sens que sur de vrais journaux
-  de production, que le dépôt ne contient pas.
+- **Le déclenchement planifié ne voit que ce que le dépôt contient.** Chaque lundi, il évalue le champion et le
+  journal de démonstration : tant que les vrais journaux de production ne sont pas versionnés, il ne peut pas
+  détecter une dérive réelle, seulement un champion qui ne passerait plus la porte qualité.
 - **Les journaux de production ne sont pas dans le dépôt** : seul le journal de démonstration l'est. Pour une
   vraie décision, lancer le script en local sur le journal du service
   (`PARKVISION_MONITORING_LOG`, [monitoring.md](monitoring.md)).

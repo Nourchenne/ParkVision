@@ -22,9 +22,9 @@ jobs:
       - name: Check Python syntax
         run: python -m compileall -q src tests
       - name: Lint quality gate, registry, importer, and tests
-        run: ruff check --target-version py310 src/api src/data/cluster_cameras.py src/data/prepare_camera_split.py src/data/split_params.py src/models/fetch_champion.py src/analysis/analyze_errors.py src/analysis/validate_model.py src/analysis/validation_contract.py src/analysis/monitor_report.py src/analysis/drift_report.py src/models/continuous_training.py src/models/registry.py src/models/registry_policy.py src/models/registry_adapter.py src/models/registry_lock.py src/models/export_onnx.py src/models/stage_aliases.py src/utils/transfer_run.py scripts/pipeline.py tests/
+        run: ruff check --target-version py310 src/api src/data/cluster_cameras.py src/data/prepare_camera_split.py src/data/split_params.py src/models/fetch_champion.py src/analysis/analyze_errors.py src/analysis/validate_model.py src/analysis/validation_contract.py src/analysis/monitor_report.py src/analysis/drift_report.py src/models/continuous_training.py src/models/registry.py src/models/registry_policy.py src/models/registry_adapter.py src/models/registry_lock.py src/models/export_onnx.py src/models/stage_aliases.py src/utils/transfer_run.py scripts/pipeline.py scripts/check_deployment.py tests/
       - name: Type-check quality gate, registry, importer, and API
-        run: python -m mypy --ignore-missing-imports --explicit-package-bases src/api src/analysis/analyze_errors.py src/analysis/validate_model.py src/analysis/validation_contract.py src/analysis/monitor_report.py src/models/registry.py src/models/registry_policy.py src/models/registry_adapter.py src/models/registry_lock.py src/models/export_onnx.py src/models/stage_aliases.py src/utils/transfer_run.py scripts/pipeline.py
+        run: python -m mypy --ignore-missing-imports --explicit-package-bases src/api src/analysis/analyze_errors.py src/analysis/validate_model.py src/analysis/validation_contract.py src/analysis/monitor_report.py src/models/registry.py src/models/registry_policy.py src/models/registry_adapter.py src/models/registry_lock.py src/models/export_onnx.py src/models/stage_aliases.py src/utils/transfer_run.py scripts/pipeline.py scripts/check_deployment.py
       - name: Validate quality configuration schema
         run: python src/analysis/validate_model.py --check-config --config configs/model_quality.yaml
       - name: Run local and mocked tests with coverage
@@ -149,3 +149,40 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  deploy-staging:
+    # Continuous deployment to the staging environment: the image that was just published is pulled back from the
+    # registry by its commit tag (not rebuilt), started like a user would start it, and checked. Only when it
+    # answers is it marked `staging` in the registry. No secret is given to the container: without the registry
+    # credentials the service starts but refuses predictions (/ready answers 503), which is what is checked.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [publish-image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set the image name and the commit tag
+        run: |
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-backend" >> "$GITHUB_ENV"
+          echo "TAG=sha-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Pull the published image and start it
+        run: |
+          docker pull "$IMAGE:$TAG"
+          docker run -d --name staging -p 127.0.0.1:8000:8000 -e PARKVISION_DOCKER_BRIDGE_TRUSTED=true "$IMAGE:$TAG"
+      - name: Check the deployed service
+        run: python3 scripts/check_deployment.py --url http://127.0.0.1:8000 --timeout 90
+      - name: Show the service log when the check fails
+        if: failure()
+        run: docker logs staging
+      - name: Mark this image as the staging one
+        run: docker buildx imagetools create --tag "$IMAGE:staging" "$IMAGE:$TAG"
+      - name: Stop the container
+        if: always()
+        run: docker rm -f staging

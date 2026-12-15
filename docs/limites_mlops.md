@@ -4,15 +4,15 @@ ParkVision a été cadré comme une **démonstration locale, sans infrastructure
 tourne sur le poste (boucle locale uniquement, sans base de données, sans écriture dans le registre), les
 données et les modèles sont sur DagsHub, et l'entraînement se fait sur un GPU externe (Colab).
 
-Dans ce cadre, six exigences d'un cycle MLOps complet ont été examinées une par une. Quatre sont
-maintenant **couvertes**, au moins en partie, et deux restent **non couvertes**. Ce sont des **choix**,
+Dans ce cadre, six exigences d'un cycle MLOps complet ont été examinées une par une. Cinq sont
+maintenant **couvertes**, au moins en partie, et une reste **non couverte**. Ce sont des **choix**,
 pas des oublis : pour chacune, ce document dit ce qui a été fait, pourquoi on s'est arrêté là, et ce
 qu'il faudrait pour aller jusqu'au bout.
 
 | # | Exigence | Statut | Ce qui est en place | Ce qui manque encore |
 |---|---|---|---|---|
-| 1 | Déploiement continu (recette puis production) | non couvert | CI complète, images Docker construites et scannées, image du backend publiée sur GHCR, lancement local en une commande | une cible de déploiement : le service est volontairement local |
-| 2 | Réentraînement automatique sur dégradation | partiel | décision de réentraînement automatique (`continuous_training.py`), workflow GitHub, porte qualité, évaluation reproductible | le lancement automatique d'un entraînement : pas de vérité terrain en production, pas de GPU automatisable |
+| 1 | Déploiement continu (recette puis production) | partiel | CI complète, image du backend publiée sur GHCR, **déploiement automatique en recette** (l'image publiée est tirée, lancée et vérifiée, puis étiquetée `staging`), promotion manuelle vers `production` avec approbation | un hébergeur : le service est volontairement local, rien n'est exposé |
+| 2 | Réentraînement automatique sur dégradation | partiel | décision de réentraînement automatique (`continuous_training.py`), workflow GitHub **planifié chaque lundi** qui ouvre une issue quand un réentraînement est demandé, porte qualité, évaluation reproductible | le lancement automatique d'un entraînement : pas de vérité terrain en production, pas de GPU automatisable |
 | 3 | Environnements dev / staging / prod | partiel | alias de registre `staging` et `production` à côté de `champion`, configuration par variables | des environnements d'exécution séparés : rien à isoler sans cible de déploiement |
 | 4 | Alertes Prometheus + Grafana | couvert | `/metrics`, Prometheus avec quatre règles d'alerte, tableau de bord Grafana, profil `docker compose` « monitoring » | Alertmanager : aucune notification n'est envoyée |
 | 5 | Détection de dérive (Evidently, Alibi Detect) | couvert | rapport Evidently sur les journaux de prédiction, alertes sur la confiance et le taux de résultats vides, prouvées par mesure | une dérive mesurée sur les **entrées** (le service ne garde aucune image) |
@@ -20,7 +20,18 @@ qu'il faudrait pour aller jusqu'au bout.
 
 ## 1. Déploiement continu vers la recette puis la production
 
-**Ce qui est en place.** Chaque pull request et chaque push sur `main` déclenchent la CI : qualité
+**Ce qui est en place.** Le déploiement continu va jusqu'à la **recette** : après la publication de
+l'image, le job `deploy-staging` la **tire** du registre par son étiquette de commit (elle n'est pas reconstruite),
+la lance comme un utilisateur le ferait, puis vérifie avec `scripts/check_deployment.py` que `/health` répond 200 et
+que `/ready` répond comme attendu (503 `model_unavailable` sans identifiants du registre, 200 si le champion est
+chargé). Seulement alors l'image reçoit aussi l'étiquette `staging`. Le workflow manuel *Promote an image to
+production* donne l'étiquette `production` à **la même image** (même empreinte, rien n'est reconstruit) et refuse toute
+image qui n'est pas celle de la recette ; il passe par l'environnement GitHub `production`, où un mainteneur peut
+exiger une approbation (Settings → Environments → production → Required reviewers : réglage à faire dans GitHub, il
+n'est pas dans le dépôt). Chaque étiquette de commit reste dans le registre : un retour arrière consiste à relancer
+le service depuis l'étiquette précédente.
+
+Le reste de la chaîne : chaque pull request et chaque push sur `main` déclenchent la CI : qualité
 Python (ruff, mypy, pytest avec couverture, Python 3.10 et 3.12), frontend (lint, tests, build) et
 construction de l'image du backend avec analyse Trivy. Sur un `main` vert, l'image est publiée dans
 GitHub Container Registry (étiquettes `latest` et `sha-<commit>`). Le service se lance partout de la même
@@ -28,16 +39,18 @@ façon (`docker compose up --build`), et un test de fumée manuel (`src/api/smok
 champion. Le champion peut être remplacé sans redémarrage par un point d'accès local opt-in
 (`/internal/model/reload`).
 
-**Pourquoi ce n'est pas fait.** Il n'y a pas d'hébergeur ni de budget, et le service n'est pas conçu pour
-être exposé : il refuse les accès hors boucle locale, n'a pas d'authentification et ne chiffre rien.
-Déployer « en continu » un service qui ne doit pas être joignable n'aurait pas de sens.
+**Pourquoi ce n'est pas complet.** La « recette » est une instance éphémère sur la machine du job : elle
+prouve que l'image publiée démarre et répond, mais rien ne tourne en continu ailleurs. Il n'y a pas d'hébergeur ni de
+budget, et le service n'est pas conçu pour être exposé : il refuse les accès hors boucle locale, n'a pas
+d'authentification et ne chiffre rien. Et sans identifiants du registre (aucun secret n'est donné au job), la
+recette ne charge pas le champion : elle ne vérifie donc pas une prédiction de bout en bout.
 
 **Pour aller jusqu'au bout.**
-- Deux environnements GitHub (recette, production), avec approbation manuelle pour la production.
-- Un job de déploiement qui tire l'image étiquetée par commit sur un hébergeur, puis lance
-  automatiquement le test de fumée et la sonde `/ready`.
-- Promotion de la recette vers la production par réutilisation de la **même** image ; retour arrière en
-  redéployant l'étiquette précédente.
+- Un hébergeur, et un job de déploiement qui y tire l'image étiquetée par commit, avec les identifiants du
+  registre en secret, pour que `check_deployment.py --require-ready` et le test de fumée du champion
+  (`src/api/smoke_test.py`) passent sur une vraie instance.
+- Activer l'approbation manuelle de l'environnement `production` dans les réglages GitHub.
+- Retour arrière automatisé : redéployer l'étiquette précédente.
 - Authentification, TLS et exposition réseau maîtrisée : c'est un changement de conception du service.
 
 ## 2. Réentraînement automatique déclenché par une dégradation des métriques (partiel)
@@ -55,7 +68,7 @@ Déployer « en continu » un service qui ne doit pas être joignable n'aurait p
   **désactivée** (`promotion.enabled: false`) ; la promotion et le retour arrière se font à la main, avec
   une raison et un verrou partagé ([Phase 2](mlops_phase2.md)).
 
-**Mise à jour.** Le maillon de décision existe maintenant : `src/models/continuous_training.py` lit l'évaluation du champion et les journaux, dit s'il faut réentraîner et si un candidat peut être promu à la main ([entrainement_continu.md](entrainement_continu.md)), avec un workflow GitHub manuel. Il ne lance toujours aucun entraînement et ne promeut rien.
+**Mise à jour.** Le maillon de décision existe maintenant : `src/models/continuous_training.py` lit l'évaluation du champion et les journaux, dit s'il faut réentraîner et si un candidat peut être promu à la main ([entrainement_continu.md](entrainement_continu.md)), avec un workflow GitHub planifié chaque lundi, qui ouvre une issue quand un réentraînement est demandé. Il ne lance toujours aucun entraînement et ne promeut rien.
 
 **Pourquoi ce n'est pas fait.**
 - **Pas de vérité terrain en production.** Le monitoring voit qu'une entrée est hors domaine, mais ne sait

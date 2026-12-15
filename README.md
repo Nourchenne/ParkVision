@@ -102,6 +102,13 @@ requests). For the whole application with the frontend, use `docker compose up -
 private, sign in first with `docker login ghcr.io` and a token that can read packages; a maintainer can make
 it public in the package settings on GitHub.
 
+After the publication, the `deploy-staging` job of the CI pulls that image back by its commit tag, starts it and
+checks it with `scripts/check_deployment.py` (`/health` must answer 200; without registry credentials `/ready`
+answers 503 `model_unavailable`, which is expected). Only then is the image also tagged `staging`. The manual
+workflow *Actions → Promote an image to production* gives the `production` tag to the image that is currently in
+staging (the same image, nothing is rebuilt), behind the `production` GitHub environment where a maintainer can
+require an approval. There is still no server to run it on: see [docs/limites_mlops.md](docs/limites_mlops.md).
+
 ## Model Registry — Phase 2
 
 The [teammate registration guide](docs/model_registry_teammate_guide.md) walks
