@@ -1,9 +1,12 @@
 name: Continuous training check
 
-# Manual only. It reads the evaluation and the prediction logs that are committed in the repository and says whether a
-# new training is needed (docs/entrainement_continu.md). It never trains, never writes to the model registry and uses
-# no secret: the training itself needs a GPU and the data, so it stays a deliberate step (docs/training_workflow.md).
+# Runs every Monday and on demand. It reads the evaluation and the prediction logs that are committed in the
+# repository and says whether a new training is needed (docs/entrainement_continu.md). When it is, it opens one issue
+# so that a person launches the training, which needs a GPU and the data (docs/training_workflow.md). It never trains,
+# never writes to the model registry and uses no secret: only the token GitHub gives to the run, to open the issue.
 on:
+  schedule:
+    - cron: "0 6 * * 1"
   workflow_dispatch:
     inputs:
       log:
@@ -21,6 +24,9 @@ permissions:
 jobs:
   decide:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,7 +36,7 @@ jobs:
         run: python -m pip install PyYAML==6.0.3
       - name: Decide whether a new training is needed
         env:
-          LOG: ${{ inputs.log }}
+          LOG: ${{ github.event_name == 'schedule' && 'reports/monitoring/demo_in_domain.jsonl' || inputs.log }}
           CANDIDATE: ${{ inputs.candidate_metrics }}
         run: |
           args=(--output ct-decision.json)
@@ -38,6 +44,20 @@ jobs:
           if [ -n "$CANDIDATE" ]; then args+=(--candidate-metrics "$CANDIDATE"); fi
           python src/models/continuous_training.py "${args[@]}" | tee ct-decision.txt
           { echo '## Continuous training decision'; echo '```'; cat ct-decision.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Open an issue when a new training is needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Retraining requested by the continuous training check"
+        run: |
+          if python -c "import json,sys; sys.exit(0 if json.load(open('ct-decision.json'))['reentrainement_demande'] else 1)"; then
+            if [ -z "$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[].number')" ]; then
+              gh issue create --title "$TITLE" --body-file ct-decision.txt
+            else
+              echo "An issue about this is already open: no new one."
+            fi
+          else
+            echo "No retraining needed: no issue."
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ct-decision

@@ -153,10 +153,12 @@ def workflow():
     return yaml.safe_load((ROOT / ".github" / "workflows" / "continuous-training.yml").read_text(encoding="utf-8"))
 
 
-def test_the_workflow_is_manual_read_only_and_uses_no_secret(workflow):
+def test_the_workflow_is_weekly_or_manual_and_only_opens_an_issue_besides_reading(workflow):
     triggers = workflow.get("on") or workflow.get(True)
-    assert set(triggers) == {"workflow_dispatch"}
+    assert set(triggers) == {"schedule", "workflow_dispatch"}
+    assert triggers["schedule"] == [{"cron": "0 6 * * 1"}]
     assert workflow["permissions"] == {"contents": "read"}
+    assert workflow["jobs"]["decide"]["permissions"] == {"contents": "read", "issues": "write"}
     assert "secrets." not in (ROOT / ".github" / "workflows" / "continuous-training.yml").read_text(encoding="utf-8")
 
 
@@ -165,6 +167,7 @@ def test_the_workflow_passes_inputs_through_the_environment_not_into_the_script_
     run = next(step for step in steps if "continuous_training.py" in step.get("run", ""))
     assert "${{" not in run["run"]  # pas d'injection possible par une entrée
     assert set(run["env"]) == {"LOG", "CANDIDATE"}
+    assert "reports/monitoring/demo_in_domain.jsonl" in run["env"]["LOG"]  # a scheduled run has no inputs
     for step in steps:
         if "uses" in step:
             assert re.fullmatch(r"[\w./-]+@v\d+", step["uses"]), step["uses"]
@@ -191,3 +194,12 @@ def test_the_documentation_matches_the_decision_and_is_linked():
         assert (ROOT / "docs" / target).exists(), target
     assert "entrainement_continu.md" in (ROOT / "README.md").read_text(encoding="utf-8")
     assert "entrainement_continu.md" in (ROOT / "docs" / "limites_mlops.md").read_text(encoding="utf-8")
+
+
+def test_the_workflow_opens_at_most_one_issue_and_only_when_a_retraining_is_requested(workflow):
+    step = next(step for step in workflow["jobs"]["decide"]["steps"] if "gh issue" in step.get("run", ""))
+    assert "reentrainement_demande" in step["run"] and "gh issue list --state open" in step["run"]
+    assert step["run"].index("gh issue list") < step["run"].index("gh issue create")
+    assert "${{" not in step["run"] and step["env"]["GH_TOKEN"] == "${{ github.token }}"
+    text = (ROOT / ".github" / "workflows" / "continuous-training.yml").read_text(encoding="utf-8")
+    assert "train.py" not in text and "mlflow" not in text.lower()  # it never trains and never touches the registry
